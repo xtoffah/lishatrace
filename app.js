@@ -134,9 +134,10 @@ function applyLocal(op) {
     var a = by(D.assignments, d.assignmentId); if (a) { a.status = "loaded"; a.deliveryId = d.id; }
   } else if (op.type === "deliver") {
     var dv = by(D.deliveries, d.id);
-    if (dv) { dv.status = "delivered"; dv.receiver = d.receiver; dv.recvTime = d.recvTime; dv.accepted = d.accepted; dv.rejected = d.rejected; dv.recvPhoto = d.recvPhoto; dv.recvLat = d.recvLat; dv.recvLng = d.recvLng; }
+    if (dv) { dv.status = "delivered"; dv.deliveredBy = m; dv.receiver = d.receiver; dv.recvTime = d.recvTime; dv.accepted = d.accepted; dv.rejected = d.rejected; dv.recvPhoto = d.recvPhoto; dv.recvLat = d.recvLat; dv.recvLng = d.recvLng; }
     var a2 = by(D.assignments, d.assignmentId); if (a2) a2.status = "delivered";
   } else if (op.type === "assign") { var ex = by(D.assignments, d.id); if (ex) Object.assign(ex, d); else { d.status = "assigned"; D.assignments.push(d); } }
+  else if (op.type === "reassign") { var ra = by(D.assignments, d.id); if (ra && ra.status !== "delivered") { ra.history = ra.history || []; if (!ra.history.some(function (h) { return h.opId === op.opId; })) ra.history.push({ opId: op.opId, t: d.t, from: ra.assignee, to: d.to, reason: d.reason, by: m }); ra.assignee = d.to; } }
   else if (op.type === "recall") { if (!by(D.recalls, d.id)) { d.status = "Open"; d.actions = []; d.openedAt = d.openedAt || stamp(); D.recalls.unshift(d); } }
   else if (op.type === "recallAction") { var r = by(D.recalls, d.recallId); if (r && !(r.actions || []).some(function (x) { return x.opId === op.opId; })) { r.actions = r.actions || []; r.actions.push({ opId: op.opId, t: d.t, what: d.what }); if (d.what === "Closed") r.status = "Closed"; } }
 }
@@ -250,8 +251,15 @@ function sourceRows(d, masked, onlyCrop) {
   });
   return h || '<p class="small">No lots recorded for this selection.</p>';
 }
+function whoLine(d, a) {
+  var dl = d.deliveredBy || (d.status === "delivered" ? d.by : "");
+  var h = "Loaded by " + esc(stf(d.by).name);
+  if (dl) h += dl === d.by ? " (also delivered)" : " · delivered by " + esc(stf(dl).name);
+  if (a && a.history && a.history.length) { var last = a.history[a.history.length - 1]; h += " · reassigned from " + esc(stf(last.from).name) + " to " + esc(stf(last.to).name) + (last.reason ? " (" + esc(last.reason) + ")" : ""); }
+  return h;
+}
 function noteText(d) {
-  var k = kit(d.kitchenId), t = "LISHATRACE DELIVERY NOTE " + d.id + "\n" + k.name + " · " + nice(d.date) + "\nDelivered by: " + stf(d.by).name + (d.receiver ? "\nReceived by: " + d.receiver + " at " + d.recvTime : "") + "\n";
+  var k = kit(d.kitchenId), t = "LISHATRACE DELIVERY NOTE " + d.id + "\n" + k.name + " · " + nice(d.date) + "\nDelivered by: " + stf(d.deliveredBy || d.by).name + (d.receiver ? "\nReceived by: " + d.receiver + " at " + d.recvTime : "") + "\n";
   var m = linesByCrop(d);
   CROPS.forEach(function (c) {
     if (!m[c.id]) return; var L = loadedKg(d, c.id), A = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : L;
@@ -262,7 +270,7 @@ function noteText(d) {
 }
 function noteCard(d, masked) {
   var k = kit(d.kitchenId), a = by(S.data.assignments, d.assignmentId);
-  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin-top:0">Delivery note ' + esc(d.id) + "</h2><p>" + esc(k.name) + " · " + nice(d.date) + "</p>" + (masked ? "" : '<p class="small">Delivered by ' + esc(stf(d.by).name) + (a && a.assignee ? " · assigned to " + esc(stf(a.assignee).name) : "") + "</p>") + "</div>" + statusPill(d.status) + "</div>";
+  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin-top:0">Delivery note ' + esc(d.id) + "</h2><p>" + esc(k.name) + " · " + nice(d.date) + "</p>" + (masked ? "" : '<p class="small">' + whoLine(d, a) + "</p>") + "</div>" + statusPill(d.status) + "</div>";
   if (d.status === "delivered") {
     var late = isLate(d);
     h += '<p class="small">Received ' + (masked ? "" : "by " + esc(d.receiver) + " ") + "at " + esc(d.recvTime) + ' <span class="pill ' + (late ? "crit" : "good") + '">' + (late ? "Late" : "On time") + "</span></p>";
@@ -442,7 +450,17 @@ function vAdmin() {
     h += '<h2>Assign a delivery</h2><div class="card"><label for="a-k">Kitchen</label><select id="a-k">' + S.data.kitchens.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="a-d">Delivery date</label><input id="a-d" type="date" value="' + addDays(1) + '"><label for="a-s">Assign to</label><select id="a-s">' + people.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + " (" + roleLabel(s.role) + ")</option>"; }).join("") + "</select>";
     CROPS.forEach(function (c) { h += '<label for="a-q-' + c.id + '">' + c.name + ' (kg)</label><input id="a-q-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="0">'; });
     if (ui.err) h += '<p class="err">' + esc(ui.err) + "</p>";
-    h += '<div class="btnrow"><button class="btn primary" data-act="saveasg">Assign</button></div></div><h2>All assignments</h2><div class="card scroll"><table><tr><th>Date</th><th>Kitchen</th><th>Assigned to</th><th class="n">Kg</th><th>Status</th></tr>';
+    h += '<div class="btnrow"><button class="btn primary" data-act="saveasg">Assign</button></div></div>';
+    var open = S.data.assignments.filter(function (a) { return a.status !== "delivered"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    h += "<h2>Reassign a delivery</h2>";
+    if (!open.length) h += '<p class="small">No open deliveries to reassign.</p>';
+    else h += '<p class="small">If someone is not available, move their delivery to another person. If the truck is already loaded, the new person delivers it.</p>';
+    open.forEach(function (a) {
+      h += '<div class="card"><div class="row"><div class="grow"><b>' + esc(kit(a.kitchenId).name) + '</b><br><span class="small">' + nice(a.date) + " · now with " + esc(stf(a.assignee).name) + "</span></div>" + statusPill(a.status) + "</div>";
+      (a.history || []).forEach(function (x) { h += '<p class="small">' + esc(x.t) + ": moved from " + esc(stf(x.from).name) + " to " + esc(stf(x.to).name) + (x.reason ? " (" + esc(x.reason) + ")" : "") + "</p>"; });
+      h += '<label for="rs-' + esc(a.id) + '">Move to</label><select id="rs-' + esc(a.id) + '">' + people.filter(function (s) { return s.id !== a.assignee; }).map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + " (" + roleLabel(s.role) + ")</option>"; }).join("") + '</select><label for="rr-' + esc(a.id) + '">Reason</label><input id="rr-' + esc(a.id) + '" autocomplete="off" placeholder="e.g. Brayo is sick today"><div class="btnrow"><button class="btn" data-act="reassign" data-id="' + esc(a.id) + '">Reassign</button></div></div>';
+    });
+    h += '<h2>All assignments</h2><div class="card scroll"><table><tr><th>Date</th><th>Kitchen</th><th>Assigned to</th><th class="n">Kg</th><th>Status</th></tr>';
     S.data.assignments.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (a) { var t = 0, q = qtyOf(a); for (var c in q) t += q[c]; h += "<tr><td>" + nice(a.date) + "</td><td>" + esc(kit(a.kitchenId).name) + "</td><td>" + esc(stf(a.assignee).name) + '</td><td class="n">' + t + "</td><td>" + statusPill(a.status) + "</td></tr>"; });
     h += "</table></div>";
   }
@@ -614,6 +632,14 @@ var A = {
     var rec = { id: uid("A"), kitchenId: val("a-k"), date: val("a-d"), assignee: val("a-s"), status: "assigned", deliveryId: "" };
     CROPS.forEach(function (c) { rec[c.id] = q[c.id] || ""; });
     queue("assign", rec).then(function () { ui.err = ""; toast("Assigned to " + stf(rec.assignee).name); fresh(); });
+  },
+  reassign: function (id) {
+    var a = by(S.data.assignments, id), to = val("rs-" + id), why = val("rr-" + id);
+    if (!a) return;
+    if (!to) { ui.err = "There is nobody else to move this delivery to."; return render(); }
+    if (!why) { toast("Add a short reason first."); var f = document.getElementById("rr-" + id); if (f) f.focus(); return; }
+    var from = stf(a.assignee).name;
+    queue("reassign", { id: id, to: to, reason: why, t: stamp() }).then(function () { toast("Moved from " + from + " to " + stf(to).name); fresh(); });
   },
   saverecall: function () {
     var why = val("r-why"), ref = val("r-ref");

@@ -15,9 +15,9 @@ var TABS = {
   Staff: ['id', 'name', 'role', 'pin', 'active'],
   Kitchens: ['id', 'name', 'ward', 'schools', 'active'],
   Sources: ['id', 'name', 'phone', 'type', 'gender', 'county', 'ward', 'lat', 'lng', 'consent', 'createdBy', 'createdAt'],
-  Assignments: ['id', 'kitchenId', 'date', 'assignee', 'tomato', 'onion', 'cabbage', 'carrot', 'sukuma', 'status', 'deliveryId', 'createdBy', 'createdAt'],
+  Assignments: ['id', 'kitchenId', 'date', 'assignee', 'tomato', 'onion', 'cabbage', 'carrot', 'sukuma', 'status', 'deliveryId', 'createdBy', 'createdAt', 'history'],
   Lots: ['id', 'sourceId', 'crop', 'kg', 'date', 'time', 'by', 'lat', 'lng', 'acc', 'photo', 'receivedAt'],
-  Deliveries: ['id', 'assignmentId', 'kitchenId', 'date', 'by', 'lines', 'loadTime', 'loadLat', 'loadLng', 'loadPhoto', 'status', 'receiver', 'recvTime', 'recvLat', 'recvLng', 'accepted', 'rejected', 'recvPhoto', 'receivedAt'],
+  Deliveries: ['id', 'assignmentId', 'kitchenId', 'date', 'by', 'lines', 'loadTime', 'loadLat', 'loadLng', 'loadPhoto', 'status', 'receiver', 'recvTime', 'recvLat', 'recvLng', 'accepted', 'rejected', 'recvPhoto', 'receivedAt', 'deliveredBy'],
   Recalls: ['id', 'scope', 'ref', 'reason', 'status', 'openedBy', 'openedAt', 'actions'],
   Log: ['time', 'who', 'action']
 };
@@ -100,13 +100,21 @@ function toRow_(name, obj) {
   });
 }
 
+function ensureHeaders_(name) {
+  var sh = sheet_(name), cols = TABS[name];
+  var cur = sh.getRange(1, 1, 1, cols.length).getDisplayValues()[0];
+  if (cur.join('|') !== cols.join('|')) sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+}
+
 function append_(name, obj) {
+  ensureHeaders_(name);
   var sh = sheet_(name), row = toRow_(name, obj);
   var r = sh.getLastRow() + 1;
   sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
 }
 
 function update_(name, rowNum, patch) {
+  ensureHeaders_(name);
   var sh = sheet_(name), cols = TABS[name];
   var cur = sh.getRange(rowNum, 1, 1, cols.length).getDisplayValues()[0];
   var obj = {};
@@ -170,7 +178,7 @@ function dataFor_(me) {
   var staff = rows_('Staff').map(function (s) { return { id: s.id, name: s.name, role: s.role, active: s.active }; });
   var kitchens = rows_('Kitchens').filter(function (k) { return String(k.active).toLowerCase() !== 'no'; });
   var sources = rows_('Sources');
-  var assignments = rows_('Assignments');
+  var assignments = rows_('Assignments').map(function (a) { a.history = parseJson_(a.history, []); return a; });
   var lots = rows_('Lots');
   var deliveries = rows_('Deliveries').map(function (d) {
     d.lines = parseJson_(d.lines, []);
@@ -202,7 +210,8 @@ function dataFor_(me) {
   deliveries.forEach(function (d) { d.lines.forEach(function (l) { used[l.lotId] = (used[l.lotId] || 0) + Number(l.kg || 0); }); });
   var myLots = lots.filter(function (l) { return Number(l.kg) - (used[l.id] || 0) > 0.001 || l.by === me.id; });
   var myAssign = assignments.filter(function (a) { return a.assignee === me.id; });
-  var myDeliveries = deliveries.filter(function (d) { return d.by === me.id; });
+  var myAsgIds = myAssign.map(function (a) { return a.id; });
+  var myDeliveries = deliveries.filter(function (d) { return d.by === me.id || d.deliveredBy === me.id || myAsgIds.indexOf(d.assignmentId) >= 0; });
   var mySources = sources.map(function (s) { return { id: s.id, name: s.name, type: s.type, county: s.county, ward: s.ward, lat: s.lat, lng: s.lng }; });
   return { staff: staff, kitchens: kitchens, sources: mySources, assignments: myAssign, lots: myLots, deliveries: myDeliveries, recalls: [], log: [] };
 }
@@ -277,7 +286,7 @@ function applyOp_(me, op) {
     var dr = rowIndex_('Deliveries', d.id);
     if (dr < 0) throw new Error('Delivery ' + d.id + ' not found yet');
     update_('Deliveries', dr, {
-      status: 'delivered', receiver: d.receiver, recvTime: d.recvTime, recvLat: d.recvLat, recvLng: d.recvLng,
+      status: 'delivered', deliveredBy: me.id, receiver: d.receiver, recvTime: d.recvTime, recvLat: d.recvLat, recvLng: d.recvLng,
       accepted: d.accepted, rejected: d.rejected, recvPhoto: savePhoto_(d.recvPhoto, d.id + '-kitchen')
     });
     var ar2 = rowIndex_('Assignments', d.assignmentId);
@@ -291,6 +300,22 @@ function applyOp_(me, op) {
     d.createdBy = me.id; d.createdAt = d.createdAt || stamp; d.status = d.status || 'assigned';
     if (r > 0) update_('Assignments', r, d); else append_('Assignments', d);
     logRow_(me.name, 'Assigned kitchen ' + d.kitchenId + ' on ' + d.date + ' to ' + d.assignee);
+    return;
+  }
+  if (op.type === 'reassign') {
+    requireRole_(me, ['admin']);
+    var ra = rowIndex_('Assignments', d.id);
+    if (ra < 0) throw new Error('Assignment ' + d.id + ' not found yet');
+    var cur = rows_('Assignments').filter(function (x) { return x.id === d.id; })[0];
+    if (cur.status === 'delivered') throw new Error('Assignment ' + d.id + ' is already delivered');
+    var target = staffById_(d.to);
+    if (!target || ['staff', 'broker'].indexOf(target.role) < 0) throw new Error('Cannot reassign to ' + d.to);
+    var hist = parseJson_(cur.history, []);
+    if (hist.some(function (h) { return h.opId === op.opId; })) return;
+    hist.push({ opId: op.opId, t: d.t || stamp, from: cur.assignee, to: d.to, reason: d.reason || '', by: me.id });
+    update_('Assignments', ra, { assignee: d.to, history: hist });
+    var fromS = staffById_(cur.assignee);
+    logRow_(me.name, 'Reassigned ' + d.id + ' (kitchen ' + cur.kitchenId + ', ' + cur.date + ') from ' + (fromS ? fromS.name : cur.assignee) + ' to ' + target.name + (d.reason ? ': ' + d.reason : ''));
     return;
   }
   if (op.type === 'recall') {

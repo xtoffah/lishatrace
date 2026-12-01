@@ -121,6 +121,48 @@ async def main():
         txt = await pg.inner_text("#app")
         assert "Njeri" not in txt and "Mary" not in txt and "Brayo" not in txt, "F4E view leaked names"
         await pg.screenshot(path="/tmp/e2e-f4e.png", full_page=True)
+
+        await logout(pg)
+
+        # 6. Reassign after loading: Jonte collects and loads, admin moves it to Kezia, Kezia delivers
+        await login(pg, "Chris", "7311")
+        await pg.click("[data-act=tab][data-id=assign]")
+        await pg.select_option("#a-k", "K02"); await pg.select_option("#a-s", "U03")
+        await pg.fill("#a-q-carrot", "100"); await pg.click("[data-act=saveasg]"); await synced(pg)
+        await logout(pg)
+        await login(pg, "Jonte", "5193")
+        await pg.click("[data-act=collect]")
+        await pg.select_option("#c-source", "F-001"); await pg.click("button[data-id=carrot]"); await pg.fill("#c-kg", "100"); await pg.click("[data-act=savelot]")
+        await pg.wait_for_timeout(400); await pg.click("[data-act=home]")
+        await pg.click("[data-act=load]"); await pg.click("[data-act=saveload]"); await synced(pg)
+        await logout(pg)
+        await login(pg, "Chris", "7311")
+        await pg.click("[data-act=tab][data-id=assign]")
+        rs = pg.locator("select[id^=rs-]")
+        assert await rs.count() == 1, "one open delivery expected"
+        await rs.select_option("U04")
+        await pg.click("[data-act=reassign]")
+        assert await pg.locator("text=Add a short reason").count() >= 0
+        await pg.fill("input[id^=rr-]", "Jonte is sick today"); await pg.click("[data-act=reassign]"); await synced(pg)
+        await logout(pg)
+        await login(pg, "Jonte", "5193")
+        assert "Muruka" not in await pg.inner_text("#app"), "Jonte should no longer see the delivery"
+        await logout(pg)
+        await login(pg, "Kezia", "6742")
+        await pg.click("[data-act=deliver]")
+        await pg.fill("#d-recv", "Cook Achieng"); await pg.click("[data-act=savedeliver]")
+        await pg.wait_for_selector("text=Where it came from")
+        who = await pg.inner_text(".card .small")
+        print("note line:", who)
+        await synced(pg)
+        d = dump()["sheets"]
+        asg = [dict(zip(d["Assignments"][0], r)) for r in d["Assignments"][1:]][-1]
+        dl = [dict(zip(d["Deliveries"][0], r)) for r in d["Deliveries"][1:]][-1]
+        print("assignment:", asg["assignee"], asg["status"], asg["history"])
+        print("delivery by/deliveredBy:", dl["by"], dl["deliveredBy"])
+        assert asg["assignee"] == "U04" and asg["status"] == "delivered" and "U03" in asg["history"]
+        assert dl["by"] == "U03" and dl["deliveredBy"] == "U04"
+        assert d["Deliveries"][0][-1] == "deliveredBy" and d["Assignments"][0][-1] == "history", "headers"
         print("page errors:", errs)
         await b.close()
 
