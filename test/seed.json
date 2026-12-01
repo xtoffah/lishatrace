@@ -1,0 +1,17 @@
+{
+  "Staff": [
+    {"id": "U01", "name": "Chris", "role": "admin", "pin": "7311", "active": "yes"},
+    {"id": "U02", "name": "Brayo", "role": "staff", "pin": "4826", "active": "yes"},
+    {"id": "U03", "name": "Jonte", "role": "staff", "pin": "5193", "active": "yes"},
+    {"id": "U04", "name": "Kezia", "role": "staff", "pin": "6742", "active": "yes"},
+    {"id": "U05", "name": "F4E Procurement", "role": "f4e", "pin": "2958", "active": "yes"}
+  ],
+  "Kitchens": [
+    {"id": "K01", "name": "Kagundu-ini kitchen", "ward": "Kagundu-ini", "schools": "", "active": "yes"},
+    {"id": "K02", "name": "Muruka kitchen", "ward": "Muruka", "schools": "", "active": "yes"}
+  ],
+  "Sources": [
+    {"id": "F-001", "name": "Kilimobora Farm", "type": "farm", "county": "", "ward": "", "consent": "yes", "createdBy": "U01"},
+    {"id": "M-001", "name": "Makutano Market", "type": "market", "county": "Kirinyaga", "ward": "Makutano", "consent": "yes", "createdBy": "U01"}
+  ]
+}
