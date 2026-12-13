@@ -207,7 +207,8 @@ function firstWord_(what) { return String(what || '').split(':')[0].slice(0, 40)
 
 function dataFor_(me) {
   var staff = rows_('Staff').map(function (s) { return { id: s.id, name: s.name, role: s.role, active: s.active }; });
-  var kitchens = rows_('Kitchens').filter(function (k) { return String(k.active).toLowerCase() !== 'no'; });
+  // Every kitchen is sent so past records keep their names; the app only offers active ones for new work.
+  var kitchens = rows_('Kitchens').map(function (k) { return { id: k.id, name: k.name, ward: k.ward, schools: k.schools, active: String(k.active).toLowerCase() === 'no' ? 'no' : 'yes' }; });
   var sources = rows_('Sources');
   var assignments = rows_('Assignments').map(function (a) { a.history = parseJson_(a.history, []); return a; });
   var lots = rows_('Lots');
@@ -474,6 +475,7 @@ function applyOp_(me, op) {
     var aid = id_(d.id, 'Assignment id');
     var kit = find_('Kitchens', String(d.kitchenId || ''));
     if (!kit) fail_('Unknown kitchen');
+    if (String(kit.active).toLowerCase() === 'no') fail_('That kitchen is no longer active');
     var who = staffById_(String(d.assignee || ''));
     if (!who || ['staff', 'broker'].indexOf(who.role) < 0) fail_('Can only assign to staff or brokers');
     var rec = { id: aid, kitchenId: kit.id, date: date_(d.date, 'Date'), assignee: who.id };

@@ -195,6 +195,10 @@ async def main():
     asg_open = call({"action": "submit", "token": call({"action": "login", "name": "Chris", "pin": "7311"})["token"], "ops": [{"opId": "TA1", "type": "assign", "data": {"id": "A-1213-ZZZZZ", "kitchenId": "K01", "date": "2026-12-20", "assignee": "U03", "tomato": 10}}]})
     r = submit(jonte, {"type": "load", "data": {"id": "DN-1213-ZZZZZ", "assignmentId": "A-1213-ZZZZZ", "lines": [{"lotId": used["id"], "kg": 10}], "loadTime": "2026-12-13 10:00"}})
     print("reuse of an empty lot:", r); assert "does not have" in r
+    admin_tok = call({"action": "login", "name": "Chris", "pin": "7311"})["token"]
+    assert "no longer active" in submit(admin_tok, {"type": "assign", "data": {"id": "A-1213-QQQQQ", "kitchenId": "K09", "date": "2026-12-20", "assignee": "U03", "tomato": 1}})
+    kd = call({"action": "data", "token": admin_tok})["data"]["kitchens"]
+    assert any(k["id"] == "K09" and k["active"] == "no" for k in kd), "inactive kitchen must still be sent for history"
     assert "Not allowed" in submit(jonte, {"type": "assign", "data": {"id": "A-1213-YYYYY", "kitchenId": "K01", "date": "2026-12-20", "assignee": "U03", "tomato": 1}})
     assert "log in again" in call({"action": "data", "token": "U01.bad"}).get("error", "").lower()
     assert not call({"action": "login", "name": "U01", "pin": "7311"})["ok"], "login by staff id must fail"

@@ -8,7 +8,8 @@
   ],
   "Kitchens": [
     {"id": "K01", "name": "Kagundu-ini kitchen", "ward": "Kagundu-ini", "schools": "", "active": "yes"},
-    {"id": "K02", "name": "Muruka kitchen", "ward": "Muruka", "schools": "", "active": "yes"}
+    {"id": "K02", "name": "Muruka kitchen", "ward": "Muruka", "schools": "", "active": "yes"},
+    {"id": "K09", "name": "Closed kitchen", "ward": "Old", "schools": "", "active": "no"}
   ],
   "Sources": [
     {"id": "F-001", "name": "Kilimobora Farm", "type": "farm", "county": "", "ward": "", "consent": "yes", "createdBy": "U01"},

@@ -11,6 +11,7 @@ var CROPS = [
   { id: "sukuma", name: "Sukuma wiki", sw: "Kales", c: "#2f7d4f" }
 ];
 var REASONS = ["Rot", "Damage", "Wrong size", "Pests", "Wet"];
+var MY_COUNTIES = ["Kirinyaga", "Murang'a", "Embu", "Narok"];
 var COUNTIES = ["Baringo", "Bomet", "Bungoma", "Busia", "Elgeyo-Marakwet", "Embu", "Garissa", "Homa Bay", "Isiolo", "Kajiado", "Kakamega", "Kericho", "Kiambu", "Kilifi", "Kirinyaga", "Kisii", "Kisumu", "Kitui", "Kwale", "Laikipia", "Lamu", "Machakos", "Makueni", "Mandera", "Marsabit", "Meru", "Migori", "Mombasa", "Murang'a", "Nairobi", "Nakuru", "Nandi", "Narok", "Nyamira", "Nyandarua", "Nyeri", "Samburu", "Siaya", "Taita-Taveta", "Tana River", "Tharaka-Nithi", "Trans Nzoia", "Turkana", "Uasin Gishu", "Vihiga", "Wajir", "West Pokot"];
 var CONSENT_TEXT = "Agrees that their name, phone and farm location are recorded so the produce can be traced to the kitchens it feeds.";
 var FORM_SCREENS = ["collect", "newsource", "load", "deliver"];
@@ -73,6 +74,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 function crop(id) { for (var i = 0; i < CROPS.length; i++) if (CROPS[i].id === id) return CROPS[i]; return { id: id, name: String(id), sw: "", c: "#888" }; }
 function by(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
 function src(id) { return by(S.data.sources, id) || { id: id, name: String(id || "Unknown source"), type: "farm", county: "", ward: "" }; }
+function liveKitchens() { return S.data.kitchens.filter(function (k) { return k.active !== "no"; }); }
 function kit(id) { return by(S.data.kitchens, id) || { id: id, name: "Kitchen " + id, schools: "" }; }
 function stf(id) { var s = by(S.data.staff, id); return s || { id: id, name: id === (S.session && S.session.me.id) ? S.session.me.name : (id || ""), role: "" }; }
 function me() { return S.session ? S.session.me : null; }
@@ -444,7 +446,7 @@ function vNewSource() {
   h += '<label for="n-type">Type</label><select id="n-type"><option value="farm">Farm</option><option value="group">Farmer group</option><option value="market">Market trader</option></select>';
   h += '<label for="n-name">Name</label><input id="n-name" autocomplete="off" autocapitalize="words" placeholder="e.g. Wanjiru Farm, or Karatina Market: Mama Njeri">';
   h += '<label for="n-phone">Phone (optional)</label><input id="n-phone" type="tel" inputmode="tel" autocomplete="off">';
-  h += '<label for="n-county">County</label><select id="n-county"><option value="">Choose county</option>' + COUNTIES.map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + "</select>";
+  h += '<label for="n-county">County</label><select id="n-county"><option value="">Choose county</option><optgroup label="Your counties">' + MY_COUNTIES.map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + '</optgroup><optgroup label="All counties">' + COUNTIES.filter(function (c) { return MY_COUNTIES.indexOf(c) < 0; }).map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + "</optgroup></select>";
   h += '<label for="n-ward">Ward or market place</label><input id="n-ward" autocomplete="off" autocapitalize="words">';
   h += '<label for="n-gender">The farmer is (optional, for impact reports)</label><select id="n-gender"><option value="">Not recorded</option><option value="F">A woman</option><option value="M">A man</option></select>';
   h += gpsLine();
@@ -532,7 +534,7 @@ function vImpact(o, masked) {
 }
 function vAssign() {
   var people = S.data.staff.filter(function (s) { return (s.role === "staff" || s.role === "broker") && String(s.active).toLowerCase() !== "no"; });
-  var h = '<h1 class="title">Assign</h1>' + doneBanner() + '<div class="card"><b>New delivery</b><label for="a-k">Kitchen</label><select id="a-k">' + S.data.kitchens.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="a-d">Delivery date</label><input id="a-d" type="date" value="' + addDays(1) + '"><label for="a-s">Who delivers</label><select id="a-s">' + people.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + " (" + roleLabel(s.role) + ")</option>"; }).join("") + '</select><div class="qtygrid">';
+  var h = '<h1 class="title">Assign</h1>' + doneBanner() + '<div class="card"><b>New delivery</b><label for="a-k">Kitchen</label><select id="a-k">' + liveKitchens().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="a-d">Delivery date</label><input id="a-d" type="date" value="' + addDays(1) + '"><label for="a-s">Who delivers</label><select id="a-s">' + people.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + " (" + roleLabel(s.role) + ")</option>"; }).join("") + '</select><div class="qtygrid">';
   CROPS.forEach(function (c) { h += '<div><label for="a-q-' + c.id + '">' + cropDot(c) + c.name + ' (kg)</label><input id="a-q-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>'; });
   h += "</div>" + errLine() + '<div class="actions"><button class="btn primary" data-act="saveasg">Assign delivery</button></div></div>';
   var open = S.data.assignments.filter(function (a) { return a.status !== "delivered"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
@@ -582,6 +584,7 @@ function vF4E() {
     S.data.kitchens.forEach(function (k) {
       var n = 0, ot = 0, L = 0, A = 0;
       S.data.deliveries.forEach(function (d) { if (d.kitchenId !== k.id || d.status !== "delivered") return; n++; if (!isLate(d)) ot++; (d.lines || []).forEach(function (l) { L += num(l.kg); }); var acc = d.accepted || {}; for (var c in acc) A += num(acc[c]); });
+      if (!n && k.active === "no") return;
       h += '<div class="item"><div class="grow"><b>' + esc(k.name) + '</b><div class="small">' + plural(n, "delivery", "deliveries") + " · " + pct(ot, n) + " on time · " + pct(A, L) + " accepted</div></div></div>";
     });
     h += "</div>";
@@ -591,7 +594,7 @@ function vF4E() {
   if (ui.ftab === "trace") h += '<h1 class="title">Trace a delivery</h1>' + tracePicker(true);
   if (ui.ftab === "impact") h += vImpact(o, true);
   if (ui.ftab === "assign") {
-    h += '<h1 class="title">Assign suppliers</h1><div class="note">Preview for discussion with F4E. Nothing here is saved.</div><div class="card preview"><label for="f-s">Supplier</label><select id="f-s"><option>Your company</option><option>Supplier B (example)</option><option>Supplier C (example)</option></select><label for="f-k">Kitchen</label><select id="f-k">' + S.data.kitchens.map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="f-d">Delivery date</label><input id="f-d" type="date" value="' + addDays(2) + '"><label for="f-n">Order</label><input id="f-n" placeholder="e.g. Tomato 450 kg, onion 300 kg" autocomplete="off"><div class="actions"><button class="btn primary" data-act="savef4e">Assign supplier</button></div></div><div class="group">' + ui.f4eAssign.map(function (f) { return '<div class="item"><div class="grow"><b>' + esc(f.supplier) + '</b><div class="small">' + esc(kit(f.kitchenId).name) + " · " + nice(f.date) + " · " + esc(f.note) + "</div></div></div>"; }).join("") + "</div>";
+    h += '<h1 class="title">Assign suppliers</h1><div class="note">Preview for discussion with F4E. Nothing here is saved.</div><div class="card preview"><label for="f-s">Supplier</label><select id="f-s"><option>Your company</option><option>Supplier B (example)</option><option>Supplier C (example)</option></select><label for="f-k">Kitchen</label><select id="f-k">' + liveKitchens().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="f-d">Delivery date</label><input id="f-d" type="date" value="' + addDays(2) + '"><label for="f-n">Order</label><input id="f-n" placeholder="e.g. Tomato 450 kg, onion 300 kg" autocomplete="off"><div class="actions"><button class="btn primary" data-act="savef4e">Assign supplier</button></div></div><div class="group">' + ui.f4eAssign.map(function (f) { return '<div class="item"><div class="grow"><b>' + esc(f.supplier) + '</b><div class="small">' + esc(kit(f.kitchenId).name) + " · " + nice(f.date) + " · " + esc(f.note) + "</div></div></div>"; }).join("") + "</div>";
   }
   return h;
 }
