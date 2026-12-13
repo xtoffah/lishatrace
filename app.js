@@ -398,7 +398,7 @@ function vLogin() {
   return h;
 }
 function vRelogin() {
-  return '<div class="card warnbox" role="alert"><b>Log in again to send your records</b><p class="small">' + plural(pending().length, "record is", "records are") + ' safe on this phone and will be sent once you log in.</p><label for="r-pin">PIN for ' + esc(me().name) + '</label><input id="r-pin" type="password" inputmode="numeric" maxlength="8">' + (ui.reErr ? '<p class="err" role="alert">' + esc(ui.reErr) + "</p>" : "") + '<div class="actions"><button class="btn primary" data-act="relogin">Log in and send</button></div></div>';
+  return (pending().length ? '<div class="card warnbox" role="alert"><b>Log in again to send your records</b><p class="small">' + plural(pending().length, "record is", "records are") + ' safe on this phone and will be sent once you log in.</p>' : '<div class="card warnbox" role="alert"><b>Please log in again</b><p class="small">The app was updated. Enter your PIN once to carry on.</p>')<label for="r-pin">PIN for ' + esc(me().name) + '</label><input id="r-pin" type="password" inputmode="numeric" maxlength="8">' + (ui.reErr ? '<p class="err" role="alert">' + esc(ui.reErr) + "</p>" : "") + '<div class="actions"><button class="btn primary" data-act="relogin">Log in and send</button></div></div>';
 }
 
 /* ---------------- staff and broker screens ---------------- */
