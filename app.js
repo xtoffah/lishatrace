@@ -130,7 +130,7 @@ function stats() {
   Object.keys(o.srcIds).forEach(function (id) { var s = src(id); if (s.type === "farm") { farms++; if (s.gender) { gend++; if (s.gender === "F") women++; } } else if (s.type === "group") groups++; else markets++; });
   if (S.data.f4eStats) { women = S.data.f4eStats.women; gend = S.data.f4eStats.gend; }
   o.farms = farms; o.groups = groups; o.markets = markets; o.women = women; o.gend = gend;
-  o.schools = 0; Object.keys(o.kitchens).forEach(function (k) { o.schools += num(kit(k).schools); });
+  o.schools = 0; o.population = 0; Object.keys(o.kitchens).forEach(function (k) { o.schools += num(kit(k).schools); o.population += num(kit(k).population); });
   o.openRecalls = S.data.recalls.filter(function (r) { return r.status !== "Closed"; }).length;
   return o;
 }
@@ -527,7 +527,7 @@ function vRecall() {
   return h;
 }
 function vImpact(o, masked) {
-  var h = '<h1 class="title">Impact</h1><div class="kpis"><div class="kpi"><b>' + o.farms + '</b><span>Smallholder farms</span></div><div class="kpi"><b>' + o.groups + '</b><span>Farmer groups</span></div><div class="kpi"><b>' + (o.gend ? pct(o.women, o.gend) : "n/a") + '</b><span>Farms led by women, where recorded</span></div><div class="kpi"><b>' + Object.keys(o.county).length + '</b><span>Counties sourced from</span></div><div class="kpi"><b>' + Object.keys(o.kitchens).length + '</b><span>Kitchens supplied</span></div><div class="kpi"><b>' + (o.schools || "n/a") + "</b><span>Schools served</span></div></div>";
+  var h = '<h1 class="title">Impact</h1><div class="kpis"><div class="kpi"><b>' + o.farms + '</b><span>Smallholder farms</span></div><div class="kpi"><b>' + o.groups + '</b><span>Farmer groups</span></div><div class="kpi"><b>' + (o.gend ? pct(o.women, o.gend) : "n/a") + '</b><span>Farms led by women, where recorded</span></div><div class="kpi"><b>' + Object.keys(o.county).length + '</b><span>Counties sourced from</span></div><div class="kpi"><b>' + Object.keys(o.kitchens).length + '</b><span>Kitchens supplied</span></div><div class="kpi"><b>' + (o.schools || "n/a") + "</b><span>Schools served</span></div><div class=\"kpi\"><b>" + (o.population ? o.population.toLocaleString("en-KE") : "n/a") + "</b><span>Population of kitchens supplied</span></div></div>";
   h += '<div class="card"><b>Kilos by county of origin</b>' + bars(o.county) + '</div><div class="card"><b>Kilos by item</b>' + bars(o.crop, function (k) { return crop(k).name; }) + "</div>";
   h += '<p class="small">' + (masked ? "Totals only. No farmer names or phone numbers are shown here." : "Counts include only sources registered with consent. Gender is optional and shown only as a share.") + "</p>";
   return h;

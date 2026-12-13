@@ -7,7 +7,7 @@
     {"id": "U05", "name": "F4E Procurement", "role": "f4e", "pin": "2958", "active": "yes"}
   ],
   "Kitchens": [
-    {"id": "K01", "name": "Kagundu-ini kitchen", "ward": "Kagundu-ini", "schools": "", "active": "yes"},
+    {"id": "K01", "name": "Kagundu-ini kitchen", "ward": "Kagundu-ini", "schools": "", "active": "yes", "population": 1927},
     {"id": "K02", "name": "Muruka kitchen", "ward": "Muruka", "schools": "", "active": "yes"},
     {"id": "K09", "name": "Closed kitchen", "ward": "Old", "schools": "", "active": "no"}
   ],

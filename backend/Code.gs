@@ -13,7 +13,7 @@
 
 var TABS = {
   Staff: ['id', 'name', 'role', 'pin', 'active'],
-  Kitchens: ['id', 'name', 'ward', 'schools', 'active'],
+  Kitchens: ['id', 'name', 'ward', 'schools', 'active', 'population'],
   Sources: ['id', 'name', 'phone', 'type', 'gender', 'county', 'ward', 'lat', 'lng', 'consent', 'createdBy', 'createdAt', 'consentText'],
   Assignments: ['id', 'kitchenId', 'date', 'assignee', 'tomato', 'onion', 'cabbage', 'carrot', 'sukuma', 'status', 'deliveryId', 'createdBy', 'createdAt', 'history'],
   Lots: ['id', 'sourceId', 'crop', 'kg', 'date', 'time', 'by', 'lat', 'lng', 'acc', 'photo', 'receivedAt'],
@@ -208,7 +208,7 @@ function firstWord_(what) { return String(what || '').split(':')[0].slice(0, 40)
 function dataFor_(me) {
   var staff = rows_('Staff').map(function (s) { return { id: s.id, name: s.name, role: s.role, active: s.active }; });
   // Every kitchen is sent so past records keep their names; the app only offers active ones for new work.
-  var kitchens = rows_('Kitchens').map(function (k) { return { id: k.id, name: k.name, ward: k.ward, schools: k.schools, active: String(k.active).toLowerCase() === 'no' ? 'no' : 'yes' }; });
+  var kitchens = rows_('Kitchens').map(function (k) { return { id: k.id, name: k.name, ward: k.ward, schools: k.schools, population: k.population, active: String(k.active).toLowerCase() === 'no' ? 'no' : 'yes' }; });
   var sources = rows_('Sources');
   var assignments = rows_('Assignments').map(function (a) { a.history = parseJson_(a.history, []); return a; });
   var lots = rows_('Lots');
