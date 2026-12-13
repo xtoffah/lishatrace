@@ -21,13 +21,14 @@ function makeSheet(name) {
   };
   return sh;
 }
-const props = {};
+const props = { SECRET: "test-secret-fixed" }; // fixed, so a restarted test server keeps accepting logins
 const files = [];
 const ctx = {
   SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n)) }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   Utilities: {
     getUuid: () => crypto.randomUUID(),
+    sleep: () => {},
     computeHmacSha256Signature: (v, k) => Array.from(crypto.createHmac("sha256", k).update(v).digest()),
     base64EncodeWebSafe: b => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_"),
     base64Decode: s => Array.from(Buffer.from(s, "base64")),
