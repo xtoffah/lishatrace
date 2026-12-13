@@ -1,11 +1,11 @@
 // Offline shell: the app's own files are served from the phone's cache first,
 // and refreshed in the background when there is signal. Requests to the data
 // server are never handled here; the app queues them itself.
-var CACHE = "lishatrace-shell-v1.3.0";
+var CACHE = "lishatrace-shell-v1.3.1";
 var FILES = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function (e) {
@@ -19,8 +19,9 @@ self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
     return cache.match(e.request, { ignoreSearch: true }).then(function (hit) {
-      var refresh = fetch(e.request).then(function (res) {
-        if (res && res.ok) cache.put(e.request, res.clone());
+      var key = url.origin + url.pathname;
+      var refresh = fetch(key, { cache: "no-cache" }).then(function (res) {
+        if (res && res.ok) cache.put(key, res.clone());
         return res;
       }).catch(function () { return null; });
       if (hit) { e.waitUntil(refresh); return hit; }
