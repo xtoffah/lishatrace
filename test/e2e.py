@@ -18,6 +18,14 @@ async def logout(pg):
     await pg.click("[data-act=settings]"); await pg.click("[data-act=logout]")
     await pg.wait_for_selector("#l-name")
 
+async def save(pg, act):
+    await pg.click(f"[data-act={act}]")
+    await pg.wait_for_timeout(300)
+    errs = pg.locator(".err")
+    if await errs.count() and "No photo yet" in await errs.first.inner_text():
+        await pg.click(f"[data-act={act}]")
+        await pg.wait_for_timeout(300)
+
 async def synced(pg):
     await pg.wait_for_timeout(600)
     await pg.wait_for_selector(".st.ok", timeout=15000)
@@ -51,22 +59,33 @@ async def main():
         await pg.check("#n-consent"); await pg.click("[data-act=savesource]")
         await pg.wait_for_selector("#c-source")
         await pg.click("button[data-id=tomato]"); await pg.fill("#c-kg", "300")
-        await pg.set_input_files("#c-photo", PHOTO); await pg.wait_for_selector("img.thumb")
-        await pg.click("[data-act=savelot]"); await pg.wait_for_selector("text=saved")
+        await pg.set_input_files("#c-photo", PHOTO); await pg.wait_for_selector("text=Photo attached")
+        await pg.reload()  # offline, as when Android closes the app while the camera is open
+        await pg.wait_for_selector("text=Photo attached", timeout=8000)
+        assert await pg.input_value("#c-kg") == "300", "kilos should survive the reload"
+        assert await pg.locator("button[data-id=tomato][aria-pressed=true]").count() == 1
+        print("photo and draft survived reload")
+        await save(pg, "savelot")
+        try:
+            await pg.wait_for_selector("text=saved with photo", timeout=15000)
+        except Exception:
+            print("DEBUG err:", await pg.locator(".err").all_inner_texts(), "toast:", await pg.inner_text("#toast"))
+            print("DEBUG app:", (await pg.inner_text("#app"))[:600]); print("DEBUG pageerrors:", errs); await pg.screenshot(path="/tmp/dbg.png", full_page=True); print("DEBUG html:", (await pg.inner_html("#app"))[:800])
+            raise
         assert await pg.input_value("#c-kg") == "", "kg should clear after save"
-        await pg.select_option("#c-source", "M-001"); await pg.click("button[data-id=tomato]"); await pg.fill("#c-kg", "150"); await pg.click("[data-act=savelot]")
+        await pg.select_option("#c-source", "M-001"); await pg.click("button[data-id=tomato]"); await pg.fill("#c-kg", "150"); await save(pg, "savelot")
         await pg.wait_for_timeout(300)
-        await pg.click("button[data-id=onion]"); await pg.fill("#c-kg", "300"); await pg.click("[data-act=savelot]")
+        await pg.click("button[data-id=onion]"); await pg.fill("#c-kg", "300"); await save(pg, "savelot")
         await pg.wait_for_timeout(300)
         await pg.click("[data-act=home]")
         await pg.click("[data-act=load]")
         await pg.set_input_files("#l-photo", PHOTO); await pg.wait_for_selector("img.thumb")
-        await pg.click("[data-act=saveload]")
+        await save(pg, "saveload")
         await pg.click("[data-act=deliver]")
         await pg.fill("#dv-tomato", "440"); await pg.click("[data-act=savedeliver]")
         await pg.wait_for_selector(".err")  # reason required
         await pg.select_option("#dr-tomato", "Damage"); await pg.fill("#d-recv", "Mary Wanjiku")
-        await pg.click("[data-act=savedeliver]")
+        await save(pg, "savedeliver")
         await pg.wait_for_selector("text=Where it came from")
         status = await pg.inner_text(".sync .st")
         print("offline status:", status)
@@ -132,9 +151,9 @@ async def main():
         await logout(pg)
         await login(pg, "Jonte", "5193")
         await pg.click("[data-act=collect]")
-        await pg.select_option("#c-source", "F-001"); await pg.click("button[data-id=carrot]"); await pg.fill("#c-kg", "100"); await pg.click("[data-act=savelot]")
+        await pg.select_option("#c-source", "F-001"); await pg.click("button[data-id=carrot]"); await pg.fill("#c-kg", "100"); await save(pg, "savelot")
         await pg.wait_for_timeout(400); await pg.click("[data-act=home]")
-        await pg.click("[data-act=load]"); await pg.click("[data-act=saveload]"); await synced(pg)
+        await pg.click("[data-act=load]"); await save(pg, "saveload"); await synced(pg)
         await logout(pg)
         await login(pg, "Chris", "7311")
         await pg.click("[data-act=tab][data-id=assign]")
@@ -150,7 +169,7 @@ async def main():
         await logout(pg)
         await login(pg, "Kezia", "6742")
         await pg.click("[data-act=deliver]")
-        await pg.fill("#d-recv", "Cook Achieng"); await pg.click("[data-act=savedeliver]")
+        await pg.fill("#d-recv", "Cook Achieng"); await save(pg, "savedeliver")
         await pg.wait_for_selector("text=Where it came from")
         who = await pg.inner_text(".card .small")
         print("note line:", who)

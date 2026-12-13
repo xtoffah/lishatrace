@@ -216,9 +216,33 @@ function waitFix() {
   return Promise.race([ui.fixP, new Promise(function (r) { setTimeout(function () { r(null); }, 10000); })]);
 }
 function photoField(id, label) {
-  return '<label for="' + id + '">' + label + '</label><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1">' + (ui.draft.photo ? '<img class="thumb" alt="Photo taken" src="' + ui.draft.photo + '">' : "");
+  var p = ui.draft.photo, h = '<label>' + label + '</label><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1" class="hiddenfile" tabindex="-1" aria-hidden="true">';
+  if (ui.photoBusy) h += '<div class="photobox"><b>Preparing photo…</b></div>';
+  else if (p) h += '<div class="photobox ok"><img class="thumb" alt="Photo attached" src="' + p + '"><div class="grow"><b>Photo attached</b><br><span class="small">It is saved with this record and uploads when the record syncs.</span><div class="btnrow"><button class="btn sm" data-act="takephoto" data-id="' + id + '">Retake</button><button class="btn sm" data-act="rmphoto">Remove</button></div></div></div>';
+  else h += '<button class="btn big" data-act="takephoto" data-id="' + id + '">Take photo</button>';
+  if (ui.photoErr) h += '<p class="err">' + esc(ui.photoErr) + "</p>";
+  return h;
+}
+function photoState(p) {
+  if (!p) return '<span class="flag">No photo</span>';
+  if (String(p).indexOf("data:") === 0) return '<span class="small">Photo waiting to send</span>';
+  return '<a href="' + esc(p) + '" target="_blank" rel="noopener">Photo</a>';
 }
 function compress(file) {
+  if (window.createImageBitmap) {
+    return createImageBitmap(file).then(function (bmp) {
+      var max = 800, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      var cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      var out = cv.toDataURL("image/jpeg", 0.6);
+      if (out.length < 1000) throw new Error("The photo came out empty");
+      return out;
+    }).catch(function () { return compressOld(file); });
+  }
+  return compressOld(file);
+}
+function compressOld(file) {
   return new Promise(function (res, rej) {
     var fr = new FileReader();
     fr.onload = function () {
@@ -245,7 +269,7 @@ function sourceRows(d, masked, onlyCrop) {
     h += '<h3><span class="dot" style="background:' + c.c + '"></span>' + esc(c.name) + " · " + kg(loadedKg(d, c.id)) + '</h3><div class="scroll"><table><tr><th>Source</th><th>Type</th><th>County, ward</th><th class="n">Kg</th><th>Lot</th></tr>';
     m[c.id].forEach(function (x) {
       var s = src(x.lot.sourceId);
-      h += "<tr><td>" + esc(masked ? s.id : s.name) + "</td><td>" + typeLabel(s.type) + (s.type === "market" ? '<br><span class="small">farm unknown</span>' : "") + "</td><td>" + esc(s.county) + ", " + esc(s.ward) + '</td><td class="n">' + Math.round(x.kg) + "</td><td>" + esc(x.lot.id) + (!masked && x.lot.photo ? "<br>" + photoTag(x.lot.photo, "Photo at source", 44) : "") + (!masked && !x.lot.lat && x.lot.time ? '<br><span class="flag">no GPS</span>' : "") + "</td></tr>";
+      h += "<tr><td>" + esc(masked ? s.id : s.name) + "</td><td>" + typeLabel(s.type) + (s.type === "market" ? '<br><span class="small">farm unknown</span>' : "") + "</td><td>" + esc(s.county) + ", " + esc(s.ward) + '</td><td class="n">' + Math.round(x.kg) + "</td><td>" + esc(x.lot.id) + (!masked ? "<br>" + (x.lot.photo && String(x.lot.photo).indexOf("data:") === 0 ? photoTag(x.lot.photo, "Photo at source", 44) + '<br><span class="small">waiting to send</span>' : photoState(x.lot.photo)) : "") + (!masked && !x.lot.lat && x.lot.time ? '<br><span class="flag">no GPS</span>' : "") + "</td></tr>";
     });
     h += "</table></div>";
   });
@@ -280,7 +304,7 @@ function noteCard(d, masked) {
       h += "<tr><td>" + esc(c.name) + '</td><td class="n">' + L + '</td><td class="n">' + A + '</td><td class="n">' + Math.round((L - A) * 10) / 10 + "</td><td>" + (R ? esc(R.reason) : "") + "</td></tr>";
     });
     h += "</table></div>";
-    if (!masked) h += '<p class="small">' + (d.loadPhoto ? "Loading: " + photoTag(d.loadPhoto, "Loaded vehicle", 64) + " " : "") + (d.recvPhoto ? "At kitchen: " + photoTag(d.recvPhoto, "At kitchen", 64) : "") + "</p>";
+    if (!masked) h += '<p class="small">Loading: ' + photoState(d.loadPhoto) + " · At kitchen: " + photoState(d.recvPhoto) + "</p>";
   }
   h += "<h3>Where it came from</h3>" + sourceRows(d, masked);
   if (!masked) h += '<div class="btnrow"><button class="btn primary" data-act="sharenote" data-id="' + esc(d.id) + '">Share note on WhatsApp</button></div><pre class="copy" id="notetext" hidden></pre>';
@@ -322,7 +346,7 @@ function vStaff() {
   var lots = S.data.lots.filter(function (l) { return l.by === me().id && lotLeft(l) > 0; });
   h += "<h2>Collected, not yet loaded</h2>";
   if (!lots.length) h += '<p class="small">Nothing waiting. Tap Collect when you buy.</p>';
-  else { h += '<div class="card scroll"><table><tr><th>Lot</th><th>Item</th><th>Source</th><th class="n">Kg left</th></tr>'; lots.forEach(function (l) { h += "<tr><td>" + esc(l.id) + "</td><td>" + esc(crop(l.crop).name) + "</td><td>" + esc(src(l.sourceId).name) + '</td><td class="n">' + lotLeft(l) + "</td></tr>"; }); h += "</table></div>"; }
+  else { h += '<div class="card scroll"><table><tr><th>Lot</th><th>Item</th><th>Source</th><th class="n">Kg left</th><th>Photo</th></tr>'; lots.forEach(function (l) { h += "<tr><td>" + esc(l.id) + "</td><td>" + esc(crop(l.crop).name) + "</td><td>" + esc(src(l.sourceId).name) + '</td><td class="n">' + lotLeft(l) + "</td><td>" + photoState(l.photo) + "</td></tr>"; }); h += "</table></div>"; }
   var done = S.data.deliveries.filter(function (d) { return d.by === me().id && d.status === "delivered"; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 5);
   if (done.length) { h += "<h2>Recent delivery notes</h2>"; done.forEach(function (d) { h += '<div class="card"><div class="row"><div class="grow"><b>' + esc(kit(d.kitchenId).name) + '</b><br><span class="small">' + nice(d.date) + " · " + esc(d.id) + '</span></div><button class="btn sm" data-act="opennote" data-id="' + esc(d.id) + '">Open</button></div></div>'; }); }
   return h;
@@ -505,7 +529,7 @@ function vF4E() {
 
 /* ---------------- settings ---------------- */
 function vSettings() {
-  var h = '<div class="btnrow"><button class="btn sm" data-act="closeset">Back</button></div><h2>Settings</h2><div class="card"><p><b>' + esc(me().name) + "</b> · " + roleLabel(role()) + '</p><p class="small">Last synced: ' + esc(S.lastSync || "never") + " · Waiting to send: " + S.outbox.length + "</p>";
+  var h = '<div class="btnrow"><button class="btn sm" data-act="closeset">Back</button></div><h2>Settings</h2><div class="card"><p><b>' + esc(me().name) + "</b> · " + roleLabel(role()) + '</p><p class="small">Last synced: ' + esc(S.lastSync || "never") + " · Waiting to send: " + S.outbox.length + " record(s), " + S.outbox.filter(function (o) { var d = o.data || {}; return [d.photo, d.loadPhoto, d.recvPhoto].some(function (p) { return p && String(p).indexOf("data:") === 0; }); }).length + " with photos</p>";
   var errs = S.outbox.filter(function (o) { return o.error; });
   if (errs.length) h += '<p class="err">' + errs.length + " record(s) were refused by the server: " + esc(errs[0].error) + "</p>";
   h += '<div class="btnrow"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="logout">Log out</button></div></div>';
@@ -538,8 +562,14 @@ function render() {
   Object.keys(keep).forEach(function (k) { var n = document.getElementById(k); if (n && !n.hasAttribute("data-change")) n.value = keep[k]; });
   if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
 }
+var FORM_SCREENS = ["collect", "newsource", "load", "deliver"];
+function saveDraft() {
+  if (FORM_SCREENS.indexOf(ui.screen) < 0) return;
+  kvSet("draft", { screen: ui.screen, draft: ui.draft, t: Date.now(), who: me() ? me().id : "" }).catch(function () {});
+}
+function clearDraft() { kvDel("draft").catch(function () {}); }
 function fresh() { document.getElementById("app").innerHTML = ""; render(); }
-function go(screen) { ui.screen = screen; ui.err = ""; document.getElementById("app").innerHTML = ""; render(); window.scrollTo(0, 0); }
+function go(screen) { ui.screen = screen; ui.err = ""; ui.photoErr = ""; ui.noPhotoOk = false; if (FORM_SCREENS.indexOf(screen) < 0) clearDraft(); document.getElementById("app").innerHTML = ""; render(); window.scrollTo(0, 0); }
 function keepCollect() { if (document.getElementById("c-source")) { ui.draft.source = val("c-source"); ui.draft.kg = val("c-kg"); } }
 
 /* ---------------- actions ---------------- */
@@ -566,9 +596,9 @@ var A = {
   asf4e: function () { ui.asF4E = true; ui.ftab = "summary"; render(); window.scrollTo(0, 0); },
   exitf4e: function () { ui.asF4E = false; render(); },
   home: function () { ui.draft = {}; go("home"); },
-  collect: function () { if (ui.screen !== "newsource") ui.draft = {}; go("collect"); startFix(); },
+  collect: function () { if (ui.screen !== "newsource") ui.draft = {}; go("collect"); saveDraft(); startFix(); },
   newsource: function () { keepCollect(); go("newsource"); if (!ui.fix || ui.fix.state !== "ok") startFix(); },
-  pickcrop: function (id) { keepCollect(); ui.draft.crop = id; render(); },
+  pickcrop: function (id) { keepCollect(); ui.draft.crop = id; saveDraft(); render(); },
   savesource: function () {
     var name = val("n-name"), county = val("n-county"), ward = val("n-ward"), type = val("n-type");
     if (!name || !county || !ward) { ui.err = "Enter the name, county and ward."; return render(); }
@@ -584,39 +614,44 @@ var A = {
     if (!d.source) { ui.err = "Choose the farm or market."; return render(); }
     if (!d.crop) { ui.err = "Tap the item you collected."; return render(); }
     if (!(k > 0)) { ui.err = "Enter the kilos."; return render(); }
+    if (!ui.draft.photo && !ui.noPhotoOk) { ui.noPhotoOk = true; ui.err = "No photo yet. Take one, or tap the button again to save without a photo."; return render(); }
     var btn = document.querySelector('[data-act="savelot"]'); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
     waitFix().then(function (f) {
       f = f || {};
       var id = uid("L");
       return queue("lot", { id: id, sourceId: d.source, crop: d.crop, kg: k, date: today(), time: stamp(), lat: f.lat || "", lng: f.lng || "", acc: f.acc || "", photo: d.photo || "" }).then(function () {
-        ui.draft = { source: d.source }; ui.err = ""; toast("Lot " + id + " saved"); fresh(); startFix();
+        ui.draft = { source: d.source }; ui.err = ""; ui.noPhotoOk = false; saveDraft(); toast("Lot " + id + " saved" + (d.photo ? " with photo" : "")); fresh(); startFix();
       });
     });
   },
-  load: function (id) { ui.draft = { asg: id }; go("load"); startFix(); },
+  load: function (id) { ui.draft = { asg: id }; go("load"); saveDraft(); startFix(); },
   saveload: function () {
     var a = by(S.data.assignments, ui.draft.asg), lines = [], bad = "";
     document.querySelectorAll("input[data-lot]").forEach(function (inp) { var v = num(inp.value), lot = by(S.data.lots, inp.getAttribute("data-lot")); if (v > lotLeft(lot) + 0.001) bad = "Lot " + lot.id + " has only " + lotLeft(lot) + " kg left."; if (v > 0) lines.push({ lotId: lot.id, kg: v }); });
     if (bad) { ui.err = bad; return render(); }
     if (!lines.length) { ui.err = "Enter kilos for at least one lot."; return render(); }
+    if (!ui.draft.photo && !ui.noPhotoOk) { ui.noPhotoOk = true; ui.err = "No photo yet. Take one, or tap the button again to save without a photo."; return render(); }
     var f = ui.fix && ui.fix.state === "ok" ? ui.fix : {};
     var id = uid("DN");
     queue("load", { id: id, assignmentId: a.id, kitchenId: a.kitchenId, date: a.date, lines: lines, loadTime: stamp(), loadLat: f.lat || "", loadLng: f.lng || "", loadPhoto: ui.draft.photo || "" }).then(function () {
       toast("Loaded. Delivery " + id); ui.draft = {}; go("home");
     });
   },
-  deliver: function (id) { ui.draft = { dn: id }; go("deliver"); startFix(); },
+  deliver: function (id) { ui.draft = { dn: id }; go("deliver"); saveDraft(); startFix(); },
   savedeliver: function () {
     var d = by(S.data.deliveries, ui.draft.dn), acc = {}, rej = {}, bad = "", recv = val("d-recv");
     CROPS.forEach(function (c) { var L = loadedKg(d, c.id); if (!L) return; var a = num(val("dv-" + c.id)); if (a > L + 0.001) bad = "Accepted " + c.name + " cannot be more than the " + L + " kg loaded."; acc[c.id] = a; if (a < L) { var r = val("dr-" + c.id); if (r === "None") bad = bad || "Choose a reason for the rejected " + c.name + "."; rej[c.id] = { kg: Math.round((L - a) * 10) / 10, reason: r }; } });
     if (!recv) bad = bad || "Enter the name of the kitchen staff who received.";
     if (bad) { ui.err = bad; return render(); }
+    if (!ui.draft.photo && !ui.noPhotoOk) { ui.noPhotoOk = true; ui.err = "No photo yet. Take one, or tap the button again to save without a photo."; return render(); }
     var btn = document.querySelector('[data-act="savedeliver"]'); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
     waitFix().then(function (f) {
       f = f || {};
       return queue("deliver", { id: d.id, assignmentId: d.assignmentId, receiver: recv, recvTime: stamp(), recvLat: f.lat || "", recvLng: f.lng || "", accepted: acc, rejected: rej, recvPhoto: ui.draft.photo || "" });
     }).then(function () { toast("Delivery confirmed"); ui.draft = {}; ui.noteId = d.id; go("note"); });
   },
+  takephoto: function (id) { keepCollect(); saveDraft(); var inp = document.getElementById(id); if (inp) { inp.value = ""; inp.click(); } },
+  rmphoto: function () { keepCollect(); ui.draft.photo = ""; saveDraft(); render(); },
   opennote: function (id) { ui.noteId = id; go("note"); },
   sharenote: function (id) {
     var t = noteText(by(S.data.deliveries, id));
@@ -672,7 +707,12 @@ document.addEventListener("change", function (e) {
   else if (c === "pitch") { ui.pitch = el.checked; }
   else if (el.getAttribute && el.getAttribute("data-photo") && el.files && el.files[0]) {
     keepCollect();
-    compress(el.files[0]).then(function (p) { ui.draft.photo = p; render(); toast("Photo added"); }, function () { toast("Could not read that photo. Try again."); });
+    ui.photoBusy = true; ui.photoErr = ""; render();
+    compress(el.files[0]).then(function (p) {
+      ui.photoBusy = false; ui.draft.photo = p; ui.noPhotoOk = false; saveDraft(); render(); toast("Photo attached");
+    }, function (err) {
+      ui.photoBusy = false; ui.photoErr = "Could not read that photo (" + ((err && err.message) || "unknown error") + "). Tap Take photo to try again."; render();
+    });
   }
 });
 window.addEventListener("online", function () { sync(); });
@@ -685,8 +725,15 @@ function boot() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   Promise.all([kvGet("session"), kvGet("server"), kvGet("lastSync"), obAll()]).then(function (r) {
     S.session = r[0] || null; S.server = r[1] || emptyData(); S.lastSync = r[2] || ""; S.outbox = (r[3] || []).sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
-    rebuild(); render();
-    if (S.session) sync();
+    rebuild();
+    return kvGet("draft").then(function (dr) {
+      if (S.session && dr && dr.who === S.session.me.id && Date.now() - dr.t < 3 * 3600000 && FORM_SCREENS.indexOf(dr.screen) >= 0) {
+        ui.screen = dr.screen; ui.draft = dr.draft || {};
+        if (dr.screen === "collect" || dr.screen === "deliver" || dr.screen === "newsource") startFix();
+        render(); toast(ui.draft.photo ? "Your unsaved record and photo are back" : "Your unsaved record is back");
+      } else render();
+      if (S.session) sync();
+    });
   }).catch(function (e) {
     if (window.console) console.error("Lishatrace start failed", e);
     document.getElementById("app").innerHTML = '<p style="padding:24px">This browser cannot store data. Open Lishatrace in Chrome.</p>';
