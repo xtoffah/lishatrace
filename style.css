@@ -165,3 +165,19 @@ body.hasbar #toast{bottom:calc(var(--bar) + 16px + env(safe-area-inset-bottom))}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 pre.copy{white-space:pre-wrap;font:14px var(--font);background:var(--bg);border-radius:10px;padding:12px;margin-top:10px}
 @media (prefers-reduced-motion: reduce){#toast{transition:none}}
+
+/* vendor pilot */
+.sub{margin:-8px 0 12px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:4px 0 14px;padding-bottom:2px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--field);background:var(--surface);color:var(--ink);font:600 15px var(--font)}
+.seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.goals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.goal{background:var(--surface);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.goal b{font-size:34px;line-height:1.05;font-variant-numeric:tabular-nums}
+.kcheck{background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:10px 0}
+.kcheck.diff{background:var(--crit-soft)}
+.pinrow{display:flex;gap:8px;align-items:center}
+.pinrow input{flex:1}
+.pinrow .btn{flex:none;min-width:72px}

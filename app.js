@@ -49,9 +49,9 @@ function obPut(op) { return tx("outbox", "readwrite", function (s) { s.put(op); 
 function obDel(id) { return tx("outbox", "readwrite", function (s) { s.delete(id); }); }
 
 /* ---------------- state ---------------- */
-function emptyData() { return { staff: [], kitchens: [], sources: [], assignments: [], lots: [], deliveries: [], recalls: [], log: [] }; }
+function emptyData() { return { vendors: [], staff: [], kitchens: [], sources: [], assignments: [], lots: [], deliveries: [], recalls: [], log: [] }; }
 var S = { session: null, server: emptyData(), data: emptyData(), outbox: [], lastSync: "", syncing: false, syncErr: "", needLogin: false, retryMs: 0, prefs: { receivers: {} } };
-var ui = { screen: "home", tab: "home", more: "", ftab: "summary", draft: {}, err: "", done: null, sheet: null, trace: null, rdraft: { scope: "source" }, asF4E: false, pitch: false, f4eAssign: [] };
+var ui = { screen: "home", tab: "home", more: "", ftab: "overview", fv: "", fp: "30", kOpen: null, showPin: false, draft: {}, err: "", done: null, sheet: null, trace: null, rdraft: { scope: "source" }, asF4E: false, pitch: false, f4eAssign: [] };
 
 /* ---------------- helpers ---------------- */
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -80,7 +80,8 @@ function stf(id) { var s = by(S.data.staff, id); return s || { id: id, name: id 
 function me() { return S.session ? S.session.me : null; }
 function role() { return me() ? me().role : ""; }
 function typeLabel(t) { return t === "farm" ? "Farm" : t === "group" ? "Farmer group" : "Market trader"; }
-function roleLabel(r) { return r === "broker" ? "Broker" : r === "admin" ? "Supplier admin" : r === "f4e" ? "F4E" : "Staff"; }
+function roleLabel(r) { return r === "broker" ? "Broker" : r === "admin" ? "Supplier admin" : r === "f4e" ? "F4E" : r === "kitchen" ? "Kitchen" : "Staff"; }
+function vendorName(id) { var v = by(S.data.vendors || [], id); return v ? v.name : (me() && me().vendorId === id && me().vendorName) || "Supplier"; }
 function rnd(n) { var a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", s = ""; var buf = new Uint32Array(n); (window.crypto || window.msCrypto).getRandomValues(buf); for (var i = 0; i < n; i++) s += a.charAt(buf[i] % a.length); return s; }
 function uid(prefix) { var d = new Date(); return prefix + "-" + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + "-" + rnd(5); }
 function toast(msg) { var t = document.getElementById("toast"); if (!t) return; t.textContent = msg; t.className = "on"; clearTimeout(toast.h); toast.h = setTimeout(function () { t.className = ""; }, 3000); }
@@ -162,6 +163,7 @@ function applyLocal(op) {
   } else if (op.type === "assign") { var ex = by(D.assignments, d.id); if (ex) Object.assign(ex, d); else { d.status = "assigned"; D.assignments.push(d); } }
   else if (op.type === "reassign") { var ra = by(D.assignments, d.id); if (ra && ra.status !== "delivered") { ra.history = ra.history || []; if (!ra.history.some(function (h) { return h.opId === op.opId; })) ra.history.push({ opId: op.opId, t: d.t, from: ra.assignee, to: d.to, reason: d.reason, by: m }); ra.assignee = d.to; } }
   else if (op.type === "recall") { if (!by(D.recalls, d.id)) { d.status = "Open"; d.actions = []; d.openedAt = d.openedAt || stamp(); D.recalls.unshift(d); } }
+  else if (op.type === "kconfirm") { var kd = by(D.deliveries, d.id); if (kd && !kd.kStatus) { kd.kAccepted = d.accepted; kd.kNote = d.note; kd.kAt = d.t; kd.kStatus = d.differs ? "difference" : "confirmed"; } }
   else if (op.type === "recallAction") { var r = by(D.recalls, d.recallId); if (r && !(r.actions || []).some(function (x) { return x.opId === op.opId; })) { r.actions = r.actions || []; r.actions.push({ opId: op.opId, t: d.t, what: d.what }); if (d.what === "Closed") r.status = "Closed"; } }
 }
 function rebuild() { S.data = JSON.parse(JSON.stringify(S.server)); S.outbox.forEach(applyLocal); }
@@ -375,11 +377,22 @@ function noteCard(d, masked) {
     });
     h += "</div>";
     if (!masked) h += '<p class="small">Loading photo: ' + photoState(d.loadPhoto) + "<br>Kitchen photo: " + photoState(d.recvPhoto) + "</p>";
+    h += kitchenCheck(d);
   }
   h += "<h3>Where it came from</h3>" + sourceRows(d, masked);
   if (!masked) h += '<div class="actions"><button class="btn primary big" data-act="sharenote" data-id="' + esc(d.id) + '">Share note on WhatsApp</button><p class="small center">The shared note lists source codes and counties, not farmer names.</p></div><pre class="copy" id="notetext" hidden></pre>';
   return h + "</div>";
 }
+function kitchenCheck(d) {
+  if (!d.kStatus) return '<p class="small"><span class="pill">Kitchen has not confirmed yet</span></p>';
+  var h = '<div class="kcheck ' + (d.kStatus === "difference" ? "diff" : "") + '"><b>' + (d.kStatus === "difference" ? "Kitchen reported a difference" : "Kitchen confirmed") + '</b> <span class="small">' + niceTime(d.kAt) + "</span>";
+  if (d.kStatus === "difference") {
+    h += '<div class="small">' + CROPS.filter(function (c) { return d.kAccepted && d.kAccepted[c.id] != null; }).map(function (c) { var v = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : loadedKg(d, c.id); return esc(c.name) + ": note " + v + " kg, kitchen " + num(d.kAccepted[c.id]) + " kg"; }).join("<br>") + "</div>";
+    if (d.kNote) h += '<div class="small">“' + esc(d.kNote) + "”</div>";
+  }
+  return h + "</div>";
+}
+function kPill(d) { return d.status !== "delivered" ? "" : d.kStatus === "difference" ? '<span class="pill crit">Kitchen: difference</span>' : d.kStatus ? '<span class="pill good">Kitchen confirmed</span>' : '<span class="pill">Awaiting kitchen</span>'; }
 function bars(obj, labelFn) {
   var keys = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; }), max = 0; keys.forEach(function (k) { if (obj[k] > max) max = obj[k]; });
   return keys.map(function (k) { return '<div class="bar"><div class="lab"><span>' + esc(labelFn ? labelFn(k) : k) + "</span><span>" + kg(obj[k]) + '</span></div><div class="track"><div class="fill" style="width:' + (max ? Math.max(2, 100 * obj[k] / max) : 0) + '%"></div></div></div>'; }).join("") || '<p class="small">No deliveries yet.</p>';
@@ -394,9 +407,9 @@ function vLogin() {
   var h = '<div class="login"><img class="logo" src="logo.svg" alt="" width="64" height="64"><h1>Lishatrace</h1><p class="lead">Every school meal, traced from farm to&nbsp;child.</p>';
   if (!CFG.API_URL) h += '<div class="note">This copy of the app is not connected to its data sheet yet. Ask the supplier admin.</div>';
   h += '<div class="card"><label for="l-name">Your name</label><input id="l-name" autocomplete="username" autocapitalize="words" value="' + esc(ui.lastName || "") + '">';
-  h += '<label for="l-pin">PIN</label><input id="l-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">';
+  h += '<label for="l-pin">PIN</label><div class="pinrow"><input id="l-pin" type="' + (ui.showPin ? "text" : "password") + '" inputmode="numeric" autocomplete="current-password" maxlength="8"><button type="button" class="btn ghost" data-act="togglepin" aria-pressed="' + (ui.showPin ? "true" : "false") + '">' + (ui.showPin ? "Hide" : "Show") + "</button></div>";
   h += errLine();
-  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : "Log in") + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p></div>';
+  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : "Log in") + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
   return h;
 }
 function vRelogin() {
@@ -553,13 +566,15 @@ function vAssign() {
   return h;
 }
 function vAdminHome() {
-  var o = stats(), h = '<h1 class="title">Today</h1>' + doneBanner() + kpiTiles(o, true);
+  var o = stats(), h = '<h1 class="title">Today</h1><p class="small sub">' + esc(vendorName(me().vendorId)) + "</p>" + doneBanner() + kpiTiles(o, true);
+  var kc = S.data.deliveries.filter(function (d) { return d.status === "delivered"; }), kd = kc.filter(function (d) { return d.kStatus === "difference"; });
+  if (kc.length) h += '<p class="small">' + pct(kc.filter(function (d) { return d.kStatus; }).length, kc.length) + " of deliveries checked by kitchens" + (kd.length ? ' · <b class="flag">' + plural(kd.length, "difference", "differences") + " reported</b>" : "") + "</p>";
   var due = S.data.assignments.filter(function (a) { return a.status !== "delivered" && a.date <= today(); });
   if (due.length) { h += '<h2>Due today or overdue</h2><div class="group">'; due.forEach(function (a) { h += '<div class="item"><div class="grow"><b>' + esc(kit(a.kitchenId).name) + '</b><div class="small">' + nice(a.date) + " · " + esc(stf(a.assignee).name) + "</div></div>" + statusPill(a.status) + "</div>"; }); h += "</div>"; }
   h += "<h2>Recent deliveries</h2>";
   var ds = S.data.deliveries.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 10);
   if (!ds.length) h += '<div class="empty">No deliveries yet. Assign a kitchen to start.</div>';
-  else { h += '<div class="group">'; ds.forEach(function (d) { h += '<button class="item tap" data-act="opennote" data-id="' + esc(d.id) + '"><div class="grow"><b>' + esc(kit(d.kitchenId).name) + '</b><div class="small">' + nice(d.date) + " · " + esc(stf(d.deliveredBy || d.by).name) + "</div></div>" + (d.status === "delivered" ? '<span class="pill ' + (isLate(d) ? "crit" : "good") + '">' + (isLate(d) ? "Late" : "On time") + "</span>" : statusPill(d.status)) + '<span class="chev" aria-hidden="true">›</span></button>'; }); h += "</div>"; }
+  else { h += '<div class="group">'; ds.forEach(function (d) { h += '<button class="item tap" data-act="opennote" data-id="' + esc(d.id) + '"><div class="grow"><b>' + esc(kit(d.kitchenId).name) + '</b><div class="small">' + nice(d.date) + " · " + esc(stf(d.deliveredBy || d.by).name) + "</div><div class=\"pills\">" + (d.status === "delivered" ? '<span class="pill ' + (isLate(d) ? "crit" : "good") + '">' + (isLate(d) ? "Late" : "On time") + "</span>" : statusPill(d.status)) + kPill(d) + '</div></div><span class="chev" aria-hidden="true">›</span></button>'; }); h += "</div>"; }
   return h;
 }
 function vMore() {
@@ -575,29 +590,110 @@ function vMore() {
   return '<h1 class="title">More</h1><div class="group">' + items.map(function (i) { return '<button class="item tap" data-act="more" data-id="' + i[0] + '"><div class="grow"><b>' + i[1] + '</b><div class="small">' + i[2] + '</div></div><span class="chev" aria-hidden="true">›</span></button>'; }).join("") + "</div>";
 }
 
-/* ---------------- F4E view ---------------- */
+/* ---------------- kitchen (F4E cooks) ---------------- */
+function vKitchen() {
+  var k = kit(me().kitchenId), D = S.data.deliveries.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  var todo = D.filter(function (d) { return d.status === "delivered" && !d.kStatus; }), way = D.filter(function (d) { return d.status === "loaded"; }), done = D.filter(function (d) { return d.kStatus; }).slice(0, 10);
+  var h = '<h1 class="title">' + esc(me().kitchenName || k.name) + '</h1><p class="small sub">Check each delivery against what you weighed. It takes one tap.</p>' + doneBanner();
+  h += "<h2>To confirm</h2>";
+  if (!todo.length) h += '<div class="empty">Nothing to confirm. Deliveries appear here once the supplier hands them over.</div>';
+  todo.forEach(function (d) {
+    var crops = d.crops || {}, open = ui.kOpen === d.id;
+    h += '<div class="card"><div class="row"><div class="grow"><b class="big">From ' + esc(vendorName(d.vendorId)) + '</b><div class="small">' + nice(d.date) + (d.recvTime ? " · handed over " + niceTime(d.recvTime) : "") + (d.receiver ? " · received by " + esc(d.receiver) : "") + "</div></div></div>";
+    h += '<div class="group">' + CROPS.filter(function (c) { return crops[c.id]; }).map(function (c) {
+      var v = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(crops[c.id]);
+      return '<div class="item"><div class="grow">' + cropDot(c) + "<b>" + esc(c.name) + "</b>" + (open ? '<label class="small" for="kq-' + c.id + '">Kilos you received</label><input id="kq-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" value="' + v + '">' : "") + '</div>' + (open ? "" : '<div class="kgv">' + v + ' kg<br><span class="small">on the note</span></div>') + "</div>";
+    }).join("") + "</div>";
+    if (open) h += '<label for="k-note">What was different?</label><input id="k-note" autocomplete="off" placeholder="e.g. 10 kg of tomato was rotten and sent back">' + errLine() + '<div class="btngrid"><button class="btn" data-act="kcancel">Cancel</button><button class="btn primary" data-act="ksend" data-id="' + esc(d.id) + '">Send</button></div>';
+    else h += '<div class="btngrid"><button class="btn" data-act="kdiff" data-id="' + esc(d.id) + '">Something is different</button><button class="btn primary" data-act="kok" data-id="' + esc(d.id) + '">Yes, this is right</button></div>';
+    h += "</div>";
+  });
+  if (way.length) { h += '<h2>On the way</h2><div class="group">' + way.map(function (d) { var t = 0, c; for (c in (d.crops || {})) t += num(d.crops[c]); return '<div class="item"><div class="grow"><b>' + esc(vendorName(d.vendorId)) + '</b><div class="small">' + nice(d.date) + '</div></div><div class="kgv">' + kg(t) + "</div></div>"; }).join("") + "</div>"; }
+  if (done.length) { h += '<h2>Confirmed</h2><div class="group">' + done.map(function (d) { return '<div class="item"><div class="grow"><b>' + esc(vendorName(d.vendorId)) + '</b><div class="small">' + nice(d.date) + (d.kNote ? " · " + esc(d.kNote) : "") + "</div></div>" + kPill(d) + "</div>"; }).join("") + "</div>"; }
+  return h;
+}
+
+/* ---------------- F4E dashboard: two goals, one view ---------------- */
+function inPeriod(ds) { if (!ds) return false; if (ui.fp === "all") return ds <= today(); return ds >= addDays(-Number(ui.fp)) && ds <= today(); }
+function vendorsLive() { var vs = (S.data.vendors || []).filter(function (v) { return v.active !== "no"; }); return vs.length ? vs : [{ id: (me() && me().vendorId) || "V01", name: vendorName(me() && me().vendorId) }]; }
+function gotPhoto(x) { return !!(x && x.photo); }
+function vm(vid) {
+  var D = S.data, m = { due: 0, delivered: 0, ontime: 0, ordered: 0, got: 0, missed: [], kconf: 0, diffs: [], loaded: 0, farm: 0, market: 0, lotN: 0, evid: 0, kitchens: {}, recalls: 0 }, seen = {};
+  D.assignments.forEach(function (a) {
+    if (vid && a.vendorId && a.vendorId !== vid) return;
+    if (!inPeriod(a.date)) return;
+    m.due++; m.kitchens[a.kitchenId] = 1;
+    var q = qtyOf(a), c; for (c in q) m.ordered += q[c];
+    var d = a.deliveryId && by(D.deliveries, a.deliveryId);
+    if (!d || d.status !== "delivered") { if (a.date < today()) m.missed.push(a); return; }
+    m.delivered++; if (!isLate(d)) m.ontime++;
+    var acc = d.kStatus ? d.kAccepted : d.accepted; for (c in (acc || {})) if (q[c]) m.got += Math.min(num(acc[c]), q[c]);
+    if (d.kStatus) { m.kconf++; if (d.kStatus === "difference") m.diffs.push(d); }
+    (d.lines || []).forEach(function (l) {
+      var lot = by(D.lots, l.lotId); if (!lot) return; var s = src(lot.sourceId), k = num(l.kg);
+      m.loaded += k; if (s.type === "market") m.market += k; else m.farm += k;
+      if (!seen[lot.id]) { seen[lot.id] = 1; m.lotN++; if ((lot.gps || lot.lat) && (lot.photo === 1 || gotPhoto(lot))) m.evid++; }
+    });
+  });
+  D.recalls.forEach(function (r) { if (r.status !== "Closed" && (!vid || !r.vendorId || r.vendorId === vid)) m.recalls++; });
+  m.onTime = m.due ? m.ontime / m.due : null; m.fill = m.ordered ? m.got / m.ordered : null;
+  m.traced = m.loaded ? (m.farm + m.market) / m.loaded : null; m.evidence = m.lotN ? m.evid / m.lotN : null;
+  m.dScore = m.onTime == null ? null : Math.min(m.onTime, m.fill == null ? 1 : m.fill);
+  m.tScore = m.traced == null ? null : Math.min(m.traced, m.evidence == null ? 1 : m.evidence);
+  return m;
+}
+function p100(x) { return x == null ? "n/a" : Math.round(100 * x) + "%"; }
+function grade(x) { return x == null ? ["mute", "No data yet"] : x >= 0.9 ? ["good", "On track"] : x >= 0.7 ? ["warn", "Watch"] : ["crit", "Act now"]; }
+function goalPill(label, x) { var g = grade(x); return '<span class="pill ' + (g[0] === "mute" ? "" : g[0]) + '">' + label + " " + (x == null ? "–" : p100(x)) + "</span>"; }
+function segBar(items, cur, act) { return '<div class="seg" role="group">' + items.map(function (i) { return '<button data-act="' + act + '" data-id="' + esc(i[0]) + '" aria-pressed="' + (cur === i[0] ? "true" : "false") + '">' + esc(i[1]) + "</button>"; }).join("") + "</div>"; }
+function periodBar() { return segBar([["7", "7 days"], ["30", "30 days"], ["all", "All"]], ui.fp, "fp"); }
+function vendorBar() { var vs = vendorsLive(); if (vs.length < 2) return ""; return segBar([[""].concat(["All vendors"])].concat(vs.map(function (v) { return [v.id, v.name]; })), ui.fv, "fv"); }
+function goalCard(title, x, lines) { var g = grade(x); return '<div class="goal"><div class="small">' + title + '</div><b>' + (x == null ? "–" : p100(x)) + '</b><span class="pill ' + (g[0] === "mute" ? "" : g[0]) + '">' + g[1] + '</span><div class="small">' + lines + "</div></div>"; }
 function vF4E() {
-  var o = stats(), h = "";
-  if (ui.ftab === "summary") {
-    h += '<h1 class="title">Supplier summary</h1><p class="small">One supplier\'s deliveries. Farmer details are not shown.</p>' + kpiTiles(o, false);
+  var h = "", all = vm(ui.fv || null), vs = vendorsLive();
+  if (ui.ftab === "overview") {
+    var nk = {}; S.data.kitchens.forEach(function (k) { if (k.active !== "no") nk[k.id] = 1; });
+    h += '<h1 class="title">Supplier pilot</h1><p class="small sub">' + plural(vs.length, "vendor", "vendors") + " · " + plural(Object.keys(nk).length, "kitchen", "kitchens") + "</p>" + periodBar();
+    all = vm(null);
+    h += '<div class="goals">' + goalCard("Deliveries", all.dScore, "On time " + p100(all.onTime) + " · Filled " + p100(all.fill)) + goalCard("Traceability", all.tScore, "Traced " + p100(all.traced) + " · Evidence " + p100(all.evidence)) + "</div>";
+    h += '<h2>Vendors</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<button class="item tap" data-act="fvgo" data-id="' + esc(v.id) + '"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + plural(Object.keys(m.kitchens).length, "kitchen", "kitchens") + " · " + plural(m.due, "order", "orders") + '</div><div class="pills">' + goalPill("Deliveries", m.dScore) + goalPill("Traceability", m.tScore) + '</div></div><span class="chev" aria-hidden="true">›</span></button>'; }).join("") + "</div>";
+    var att = [];
+    if (all.missed.length) att.push(plural(all.missed.length, "order", "orders") + " not delivered on the day");
+    if (all.diffs.length) att.push(plural(all.diffs.length, "kitchen difference", "kitchen differences") + " reported");
+    if (all.recalls) att.push(plural(all.recalls, "recall", "recalls") + " open");
+    h += "<h2>Needs attention</h2>" + (att.length ? '<div class="group">' + att.map(function (t) { return '<div class="item"><div class="grow">' + t + "</div></div>"; }).join("") + "</div>" : '<div class="empty">Nothing needs attention.</div>');
+    h += '<p class="small">Each goal shows its weaker number. Deliveries: on time and kilos filled against the order, using the kitchen\'s own count where it has confirmed. Traceability: kilos traced to a registered farm, group or market, and lots with both GPS and a photo.</p>';
+  }
+  if (ui.ftab === "deliveries") {
+    h += '<h1 class="title">Deliveries</h1>' + vendorBar() + periodBar();
+    h += '<div class="kpis"><div class="kpi"><b>' + all.due + '</b><span>Orders due</span></div><div class="kpi"><b>' + p100(all.onTime) + '</b><span>Delivered on the day</span></div><div class="kpi"><b>' + p100(all.fill) + '</b><span>Kilos filled</span></div><div class="kpi"><b>' + pct(all.kconf, all.delivered) + "</b><span>Checked by kitchens</span></div></div>";
+    if (all.diffs.length) h += '<h2>Kitchen reported a difference</h2><div class="group">' + all.diffs.map(function (d) { return '<div class="item"><div class="grow"><b>' + esc(kit(d.kitchenId).name) + '</b><div class="small">' + esc(vendorName(d.vendorId)) + " · " + nice(d.date) + (d.kNote ? " · “" + esc(d.kNote) + "”" : "") + "</div></div></div>"; }).join("") + "</div>";
+    if (all.missed.length) h += '<h2>Not delivered on the day</h2><div class="group">' + all.missed.map(function (a) { return '<div class="item"><div class="grow"><b>' + esc(kit(a.kitchenId).name) + '</b><div class="small">' + esc(vendorName(a.vendorId)) + " · ordered for " + nice(a.date) + "</div></div>" + statusPill(a.status) + "</div>"; }).join("") + "</div>";
     h += '<h2>By kitchen</h2><div class="group">';
-    S.data.kitchens.forEach(function (k) {
-      var n = 0, ot = 0, L = 0, A = 0;
-      S.data.deliveries.forEach(function (d) { if (d.kitchenId !== k.id || d.status !== "delivered") return; n++; if (!isLate(d)) ot++; (d.lines || []).forEach(function (l) { L += num(l.kg); }); var acc = d.accepted || {}; for (var c in acc) A += num(acc[c]); });
-      if (!n && k.active === "no") return;
-      h += '<div class="item"><div class="grow"><b>' + esc(k.name) + '</b><div class="small">' + plural(n, "delivery", "deliveries") + " · " + pct(ot, n) + " on time · " + pct(A, L) + " accepted</div></div></div>";
+    var ks = S.data.kitchens.filter(function (k) { return k.active !== "no" && (!ui.fv || k.vendorId === ui.fv); });
+    if (!ks.length) h += '<div class="item"><div class="grow small">No kitchens for this vendor yet.</div></div>';
+    ks.forEach(function (k) {
+      var due = 0, on = 0, conf = 0, dl = 0, last = "";
+      S.data.assignments.forEach(function (a) { if (a.kitchenId !== k.id || !inPeriod(a.date) || (ui.fv && a.vendorId && a.vendorId !== ui.fv)) return; due++; var d = a.deliveryId && by(S.data.deliveries, a.deliveryId); if (d && d.status === "delivered") { dl++; if (!isLate(d)) on++; if (d.kStatus) conf++; if (d.date > last) last = d.date; } });
+      h += '<div class="item"><div class="grow"><b>' + esc(k.name) + '</b><div class="small">' + esc(vendorName(k.vendorId)) + (last ? " · last " + nice(last) : "") + '</div><div class="small">' + (due ? pct(on, due) + " on the day · " + pct(conf, dl) + " checked by the kitchen" : "No orders in this period") + "</div></div></div>";
     });
     h += "</div>";
-    var open = S.data.recalls.filter(function (r) { return r.status !== "Closed"; });
-    if (open.length) { h += "<h2>Open recalls</h2>"; open.forEach(function (r) { var aff = affected(r), last = (r.actions || []).slice(-1)[0]; h += '<div class="card"><b>' + (r.scope === "lot" ? "One lot" : "One source") + '</b><p class="small">Opened ' + niceTime(r.openedAt) + " · " + plural(aff.length, "delivery", "deliveries") + " affected · last step: " + esc(last ? last.what : "none yet") + "</p></div>"; }); }
   }
-  if (ui.ftab === "trace") h += '<h1 class="title">Trace a delivery</h1>' + tracePicker(true);
-  if (ui.ftab === "impact") h += vImpact(o, true);
+  if (ui.ftab === "trace") {
+    h += '<h1 class="title">Traceability</h1>' + vendorBar() + periodBar();
+    h += '<div class="kpis"><div class="kpi"><b>' + kg(all.loaded) + '</b><span>Delivered</span></div><div class="kpi"><b>' + p100(all.traced) + '</b><span>Traced to a registered source</span></div><div class="kpi"><b>' + pct(all.farm, all.loaded) + '</b><span>From farms or farmer groups</span></div><div class="kpi"><b>' + p100(all.evidence) + "</b><span>Lots with GPS and photo</span></div></div>";
+    if (!ui.fv && vs.length > 1) h += '<h2>By vendor</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<div class="item"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + kg(m.loaded) + " · traced " + p100(m.traced) + " · evidence " + p100(m.evidence) + (m.recalls ? " · " + plural(m.recalls, "open recall", "open recalls") : "") + "</div></div>" + goalPill("", m.tScore) + "</div>"; }).join("") + "</div>";
+    var open = S.data.recalls.filter(function (r) { return r.status !== "Closed" && (!ui.fv || !r.vendorId || r.vendorId === ui.fv); });
+    if (open.length) { h += "<h2>Open recalls</h2>"; open.forEach(function (r) { var aff = affected(r), last = (r.actions || []).slice(-1)[0]; h += '<div class="card"><b>' + esc(vendorName(r.vendorId)) + ": " + (r.scope === "lot" ? "one lot" : "source " + esc(r.ref)) + '</b><p class="small">Opened ' + niceTime(r.openedAt) + " · " + plural(aff.length, "delivery", "deliveries") + " affected · last step: " + esc(last ? last.what : "none yet") + "</p></div>"; }); }
+    h += "<h2>Trace a delivery</h2>" + tracePicker(true);
+  }
+  if (ui.ftab === "impact") h += vImpact(stats(), true);
   if (ui.ftab === "assign") {
     h += '<h1 class="title">Assign suppliers</h1><div class="note">Preview for discussion with F4E. Nothing here is saved.</div><div class="card preview"><label for="f-s">Supplier</label><select id="f-s"><option>Your company</option><option>Supplier B (example)</option><option>Supplier C (example)</option></select><label for="f-k">Kitchen</label><select id="f-k">' + liveKitchens().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="f-d">Delivery date</label><input id="f-d" type="date" value="' + addDays(2) + '"><label for="f-n">Order</label><input id="f-n" placeholder="e.g. Tomato 450 kg, onion 300 kg" autocomplete="off"><div class="actions"><button class="btn primary" data-act="savef4e">Assign supplier</button></div></div><div class="group">' + ui.f4eAssign.map(function (f) { return '<div class="item"><div class="grow"><b>' + esc(f.supplier) + '</b><div class="small">' + esc(kit(f.kitchenId).name) + " · " + nice(f.date) + " · " + esc(f.note) + "</div></div></div>"; }).join("") + "</div>";
   }
   return h;
 }
+var F4E_TABS = [["overview", "Overview", "summary"], ["deliveries", "Deliveries", "truck"], ["trace", "Traceability", "trace"], ["impact", "Impact", "impact"]];
 
 /* ---------------- settings ---------------- */
 function vSettings() {
@@ -628,7 +724,8 @@ var ICONS = {
   recall: '<path d="M12 4l9 16H3z M12 10v4 M12 17v.5"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   summary: '<path d="M5 19V9 M12 19V5 M19 19v-7"/>',
-  impact: '<path d="M12 20c-4-3-7-6-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4-3 7-7 10z"/>'
+  impact: '<path d="M12 20c-4-3-7-6-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4-3 7-7 10z"/>',
+  truck: '<path d="M3 7h11v9H3z M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>'
 };
 function tabbar(items, cur, act) {
   return '<nav class="tabbar" aria-label="Sections">' + items.map(function (t) { return '<button data-act="' + act + '" data-id="' + t[0] + '" aria-current="' + (cur === t[0] ? "page" : "false") + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[t[2]] + "</svg><span>" + t[1] + "</span></button>"; }).join("") + "</nav>";
@@ -651,13 +748,14 @@ function render() {
   var body, bar = "";
   if (ui.settings) body = vSettings();
   else if (role() === "admin" && !isForm() && ui.screen !== "note") {
-    if (ui.asF4E) { body = '<div class="note">This is what F4E procurement sees. <button class="linkbtn" data-act="exitf4e">Back to my dashboard</button></div>' + vF4E(); var ft = [["summary", "Summary", "summary"], ["trace", "Trace", "trace"], ["impact", "Impact", "impact"]]; if (ui.pitch) ft.push(["assign", "Suppliers", "assign"]); bar = tabbar(ft, ui.ftab, "ftab"); }
+    if (ui.asF4E) { body = '<div class="note">This is F4E\'s dashboard, showing only your data. F4E sees every vendor side by side. <button class="linkbtn" data-act="exitf4e">Back to my dashboard</button></div>' + vF4E(); var ft = F4E_TABS.slice(); if (ui.pitch) ft.push(["assign", "Suppliers", "assign"]); bar = tabbar(ft, ui.ftab, "ftab"); }
     else {
       body = ui.tab === "home" ? vAdminHome() : ui.tab === "assign" ? vAssign() : ui.tab === "trace" ? '<h1 class="title">Trace a delivery</h1>' + tracePicker(false) : ui.tab === "recall" ? vRecall() : vMore();
       bar = tabbar([["home", "Today", "home"], ["assign", "Assign", "assign"], ["trace", "Trace", "trace"], ["recall", "Recall", "recall"], ["more", "More", "more"]], ui.tab, "tab");
     }
   }
-  else if (role() === "f4e" && !ui.settings) { body = vF4E(); bar = tabbar([["summary", "Summary", "summary"], ["trace", "Trace", "trace"], ["impact", "Impact", "impact"]], ui.ftab, "ftab"); }
+  else if (role() === "f4e" && !ui.settings) { body = vF4E(); bar = tabbar(F4E_TABS, ui.ftab, "ftab"); }
+  else if (role() === "kitchen") body = vKitchen();
   else if (ui.screen === "collect") body = vCollect();
   else if (ui.screen === "newsource") body = vNewSource();
   else if (ui.screen === "load") body = vLoad();
@@ -695,7 +793,7 @@ var A = {
   login: function () {
     var name = val("l-name"), pin = val("l-pin");
     if (!name || !pin) { ui.err = "Enter your name and PIN."; return render(); }
-    ui.err = ""; ui.busy = true; ui.lastName = name; render();
+    ui.err = ""; ui.busy = true; ui.lastName = name; kvSet("lastName", name).catch(function () {}); render();
     api({ action: "login", name: name, pin: pin }).then(function (j) {
       S.session = { token: j.token, me: j.me }; S.needLogin = false;
       return kvSet("session", S.session).then(pullData);
@@ -717,7 +815,7 @@ var A = {
     A.dologout();
   },
   dologout: function () {
-    Promise.all([kvDel("session"), kvDel("server"), kvDel("draft")].concat(S.outbox.map(function (o) { return obDel(o.opId); }))).then(function () { S.session = null; S.server = emptyData(); S.data = emptyData(); S.outbox = []; S.needLogin = false; ui.settings = false; ui.sheet = null; render(); });
+    Promise.all([kvDel("session"), kvDel("server"), kvDel("draft")].concat(S.outbox.map(function (o) { return obDel(o.opId); }))).then(function () { S.session = null; S.server = emptyData(); S.data = emptyData(); S.outbox = []; S.needLogin = false; ui.settings = false; ui.sheet = null; ui.done = null; ui.err = ""; ui.screen = "home"; ui.tab = "home"; ui.more = ""; ui.ftab = "overview"; ui.fv = ""; ui.kOpen = null; ui.asF4E = false; ui.trace = null; render(); });
   },
   setaside: function (id) {
     var o = S.outbox.filter(function (x) { return x.opId === id; })[0]; if (!o) return;
@@ -727,7 +825,23 @@ var A = {
   settings: function () { ui.settings = true; fresh(); },
   closeset: function () { ui.settings = false; fresh(); },
   tab: function (id) { ui.tab = id; ui.more = ""; ui.err = ""; ui.done = null; ui.screen = "home"; ui.settings = false; fresh(); },
-  more: function (id) { if (id === "settings") { ui.settings = true; return fresh(); } if (id === "f4e") { ui.asF4E = true; ui.ftab = "summary"; return fresh(); } ui.more = id; fresh(); },
+  more: function (id) { if (id === "settings") { ui.settings = true; return fresh(); } if (id === "f4e") { ui.asF4E = true; ui.ftab = "overview"; return fresh(); } ui.more = id; fresh(); },
+  fp: function (id) { ui.fp = id; render(); },
+  fv: function (id) { ui.fv = id || ""; render(); },
+  fvgo: function (id) { ui.fv = id; ui.ftab = "deliveries"; fresh(); },
+  togglepin: function () { var v = val("l-pin"), n = val("l-name"); ui.showPin = !ui.showPin; render(); var p = document.getElementById("l-pin"); if (p) { p.value = v; p.focus(); } var nm = document.getElementById("l-name"); if (nm && n) nm.value = n; },
+  kok: function (id) { var d = by(S.data.deliveries, id); if (!d) return; var acc = {}; CROPS.forEach(function (c) { if (d.crops && d.crops[c.id]) acc[c.id] = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); }); queue("kconfirm", { id: id, accepted: acc, note: "", differs: false, t: stamp() }).then(function () { ui.done = { title: "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); }); },
+  kdiff: function (id) { ui.kOpen = id; ui.err = ""; render(); },
+  kcancel: function () { ui.kOpen = null; ui.err = ""; render(); },
+  ksend: function (id) {
+    var d = by(S.data.deliveries, id); if (!d) return; var acc = {}, differs = false, bad = "";
+    CROPS.forEach(function (c) { if (!(d.crops && d.crops[c.id])) return; var raw = val("kq-" + c.id); if (raw === "") { bad = "Enter the kilos you received of " + c.name + "."; return; } var v = num(raw); acc[c.id] = v; var ref = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); if (Math.abs(v - ref) > Math.max(0.5, ref * 0.02)) differs = true; });
+    var note = val("k-note");
+    if (!bad && differs && !note) bad = "Add a short note about what was different.";
+    if (!bad && /[<>]/.test(note)) bad = "The note cannot contain < or >.";
+    if (bad) { ui.err = bad; return render(); }
+    queue("kconfirm", { id: id, accepted: acc, note: note, differs: differs, t: stamp() }).then(function () { ui.kOpen = null; ui.err = ""; ui.done = { title: differs ? "Difference sent to F4E and the supplier" : "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); });
+  },
   moreback: function () { ui.more = ""; ui.settings = false; ui.screen = "home"; fresh(); },
   ftab: function (id) { ui.ftab = id; fresh(); },
   exitf4e: function () { ui.asF4E = false; ui.tab = "more"; fresh(); },
@@ -895,7 +1009,8 @@ document.addEventListener("visibilitychange", function () { if (document.visibil
 function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
-  Promise.all([kvGet("session"), kvGet("server"), kvGet("lastSync"), obAll(), kvGet("prefs")]).then(function (r) {
+  Promise.all([kvGet("session"), kvGet("server"), kvGet("lastSync"), obAll(), kvGet("prefs"), kvGet("lastName")]).then(function (r) {
+    ui.lastName = r[5] || "";
     S.session = r[0] || null; S.server = r[1] || emptyData(); S.lastSync = r[2] || ""; S.outbox = (r[3] || []).sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
     S.prefs = r[4] || { receivers: {} }; if (!S.prefs.receivers) S.prefs.receivers = {};
     if (S.session && String(S.session.token || "").split(".").length !== 3) S.needLogin = true;
