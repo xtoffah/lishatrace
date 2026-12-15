@@ -1,13 +1,13 @@
 {
   "name": "Lishatrace",
   "short_name": "Lishatrace",
-  "description": "Fresh produce traceability from farm or market to kitchen.",
+  "description": "Every school meal, traced from farm to child.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f3f5f1",
-  "theme_color": "#1d6a4b",
+  "theme_color": "#1F5C3F",
   "icons": [
     {
       "src": "icon-192.png",

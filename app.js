@@ -391,7 +391,7 @@ function doneBanner() {
 
 /* ---------------- login ---------------- */
 function vLogin() {
-  var h = '<div class="login"><img class="logo" src="logo.svg" alt="" width="64" height="64"><h1>Lishatrace</h1><p class="lead">Fresh produce, traced from farm to kitchen.</p>';
+  var h = '<div class="login"><img class="logo" src="logo.svg" alt="" width="64" height="64"><h1>Lishatrace</h1><p class="lead">Every school meal, traced from farm to&nbsp;child.</p>';
   if (!CFG.API_URL) h += '<div class="note">This copy of the app is not connected to its data sheet yet. Ask the supplier admin.</div>';
   h += '<div class="card"><label for="l-name">Your name</label><input id="l-name" autocomplete="username" autocapitalize="words" value="' + esc(ui.lastName || "") + '">';
   h += '<label for="l-pin">PIN</label><input id="l-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">';
