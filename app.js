@@ -323,7 +323,7 @@ function photoField(id, label) {
   var p = ui.draft.photo, h = '<label>' + esc(label) + '</label><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1" class="hiddenfile" tabindex="-1" aria-hidden="true">';
   if (ui.photoBusy) h += '<div class="photobox" role="status"><b>Preparing photo…</b></div>';
   else if (photoKind(p) === "data") h += '<div class="photobox ok"><img class="thumb" alt="Photo attached" src="' + p + '"><div class="grow"><b><span class="dotok"></span>Photo attached</b><p class="small">Saved with this record. It uploads when the record syncs.</p><div class="btnrow"><button class="btn" data-act="takephoto" data-id="' + id + '">Retake</button><button class="btn" data-act="rmphoto">Remove</button></div></div></div>';
-  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '"><span class="cam" aria-hidden="true"></span><span class="bl2">Take photo<span class="sw" lang="sw">Piga picha</span></span></button>';
+  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '"><span class="cam" aria-hidden="true"></span><span class="bl2">Take photo</span></button>';
   if (ui.photoErr) h += '<p class="err" role="alert">' + esc(ui.photoErr) + "</p>";
   return h;
 }
@@ -409,7 +409,7 @@ function vLogin() {
   h += '<div class="card"><label for="l-name">Your name</label><input id="l-name" autocomplete="username" autocapitalize="words" value="' + esc(ui.lastName || "") + '">';
   h += '<label for="l-pin">PIN</label><div class="pinrow"><input id="l-pin" type="' + (ui.showPin ? "text" : "password") + '" inputmode="numeric" autocomplete="current-password" maxlength="8"><button type="button" class="btn ghost" data-act="togglepin" aria-pressed="' + (ui.showPin ? "true" : "false") + '">' + (ui.showPin ? "Hide" : "Show") + "</button></div>";
   h += errLine();
-  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : '<span class="bl2">Log in<span class="sw" lang="sw">Ingia</span></span>') + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
+  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : '<span class="bl2">Log in</span>') + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
   return h;
 }
 function vRelogin() {
@@ -418,14 +418,14 @@ function vRelogin() {
 
 /* ---------------- staff and broker screens ---------------- */
 function vStaffHome() {
-  var h = '<div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span><span class="bl2">Collect at farm or market<span class="sw" lang="sw">Kusanya shambani au sokoni</span></span></button></div>';
+  var h = '<div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span><span class="bl2">Collect at farm or market</span></button></div>';
   var mine = S.data.assignments.filter(function (a) { return a.assignee === me().id && a.status !== "delivered"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   h += "<h2>My deliveries</h2>";
   if (!mine.length) h += '<div class="empty">No kitchens assigned to you right now. New assignments appear here.</div>';
   mine.forEach(function (a) {
     var k = kit(a.kitchenId), loaded = a.status === "loaded" && a.deliveryId;
     h += '<div class="card"><div class="row"><div class="grow"><b class="big">' + esc(k.name) + '</b><div class="small">' + nice(a.date) + (a.date === today() ? " · today" : "") + (k.ward ? " · " + esc(k.ward) : "") + "</div></div>" + statusPill(a.status) + "</div>" + qtyChips(qtyOf(a)) +
-      '<div class="actions"><button class="btn primary" data-act="' + (loaded ? "deliver" : "load") + '" data-id="' + esc(loaded ? a.deliveryId : a.id) + '">' + (loaded ? '<span class="bl2">Deliver at kitchen<span class="sw" lang="sw">Peleka jikoni</span></span>' : '<span class="bl2">Load truck<span class="sw" lang="sw">Pakia gari</span></span>') + "</button></div></div>";
+      '<div class="actions"><button class="btn primary" data-act="' + (loaded ? "deliver" : "load") + '" data-id="' + esc(loaded ? a.deliveryId : a.id) + '">' + (loaded ? '<span class="bl2">Deliver at kitchen</span>' : '<span class="bl2">Load truck</span>') + "</button></div></div>";
   });
   var lots = S.data.lots.filter(function (l) { return l.by === me().id && lotLeft(l) > 0; }).sort(function (a, b) { return a.time < b.time ? 1 : -1; });
   h += "<h2>Collected, not yet loaded</h2>";
@@ -448,7 +448,7 @@ function sourceOptions(sel) {
 function vCollect() {
   var d = ui.draft, h = backBtn("home") + doneBanner() + '<h1 class="title">Collect</h1>';
   h += '<label for="c-source">Farm or market</label><select id="c-source">' + sourceOptions(d.source) + '</select><button class="linkbtn" data-act="newsource">+ New farm or market</button>';
-  h += '<label>What did you collect?</label><div class="tiles">' + CROPS.map(function (c) { return '<button class="tile" data-act="pickcrop" data-id="' + c.id + '" aria-pressed="' + (d.crop === c.id) + '">' + cropDot(c) + "<b>" + esc(c.name) + "</b><span>" + esc(c.sw) + "</span></button>"; }).join("") + "</div>";
+  h += '<label>What did you collect?</label><div class="tiles">' + CROPS.map(function (c) { return '<button class="tile" data-act="pickcrop" data-id="' + c.id + '" aria-pressed="' + (d.crop === c.id) + '">' + cropDot(c) + "<b>" + esc(c.name) + "</b></button>"; }).join("") + "</div>";
   h += '<label for="c-kg">Kilos</label><input id="c-kg" class="kgin" type="number" inputmode="decimal" min="0.1" step="any" placeholder="0">';
   h += '<p class="small">At a market without a scale, estimate. The kitchen weight is the final figure.</p>';
   h += photoField("c-photo", "Photo of the produce") + gpsLine() + errLine();
@@ -659,7 +659,7 @@ function vKitchen() {
       return '<div class="item"><div class="grow">' + cropDot(c) + "<b>" + esc(c.name) + "</b>" + (open ? '<label class="small" for="kq-' + c.id + '">Kilos you received</label><input id="kq-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" value="' + v + '">' : "") + '</div>' + (open ? "" : '<div class="kgv">' + v + ' kg<br><span class="small">on the note</span></div>') + "</div>";
     }).join("") + "</div>";
     if (open) h += '<label for="k-note">What was different?</label><input id="k-note" autocomplete="off" placeholder="e.g. 10 kg of tomato was rotten and sent back">' + errLine() + '<div class="btngrid"><button class="btn" data-act="kcancel">Cancel</button><button class="btn primary" data-act="ksend" data-id="' + esc(d.id) + '">Send</button></div>';
-    else h += '<div class="btngrid"><button class="btn" data-act="kdiff" data-id="' + esc(d.id) + '"><span class="bl2">Something is different<span class="sw" lang="sw">Kuna tofauti</span></span></button><button class="btn primary" data-act="kok" data-id="' + esc(d.id) + '"><span class="bl2">Yes, this is right<span class="sw" lang="sw">Ndiyo, ni sawa</span></span></button></div>';
+    else h += '<div class="btngrid"><button class="btn" data-act="kdiff" data-id="' + esc(d.id) + '"><span class="bl2">Something is different</span></button><button class="btn primary" data-act="kok" data-id="' + esc(d.id) + '"><span class="bl2">Yes, this is right</span></button></div>';
     h += "</div>";
   });
   if (way.length) { h += '<h2>On the way</h2><div class="group">' + way.map(function (d) { var t = 0, c; for (c in (d.crops || {})) t += num(d.crops[c]); return '<div class="item"><div class="grow"><b>' + esc(vendorName(d.vendorId)) + '</b><div class="small">' + nice(d.date) + '</div></div><div class="kgv">' + kg(t) + "</div></div>"; }).join("") + "</div>"; }
