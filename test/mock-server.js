@@ -53,7 +53,7 @@ for (const tab of Object.keys(seed)) {
   seed[tab].forEach(o => { sheets[tab].rows.push(cols.map(c => String(o[c] ?? ""))); });
 }
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
 http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api") {
     let body = ""; req.on("data", d => body += d); req.on("end", () => {

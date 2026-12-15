@@ -157,8 +157,7 @@ b.big{font-size:19px}
 /* login */
 .login{max-width:420px;margin:7vh auto 0;text-align:left}
 .login h1{font-size:34px;font-weight:700}
-.logo{width:60px;height:60px;border-radius:16px;background:var(--accent);margin-bottom:16px;position:relative}
-.logo::after{content:"";position:absolute;inset:14px;border-radius:50%;border:5px solid var(--accent-ink);border-bottom-left-radius:0;transform:rotate(-45deg)}
+.logo{display:block;width:64px;height:64px;margin-bottom:16px}
 
 /* toast */
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90%;text-align:center;z-index:30}
