@@ -1,7 +1,7 @@
 // Offline shell: the app's own files are served from the phone's cache first,
 // and refreshed in the background when there is signal. Requests to the data
 // server are never handled here; the app queues them itself.
-var CACHE = "lishatrace-shell-v1.5.1";
+var CACHE = "lishatrace-shell-v1.5.2";
 var FILES = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png", "apple-touch-icon.png", "logo.svg"];
 
 self.addEventListener("install", function (e) {
