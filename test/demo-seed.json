@@ -1,0 +1,593 @@
+{
+ "Staff": [
+  {
+   "id": "U01",
+   "name": "Chris",
+   "role": "admin",
+   "pin": "7311",
+   "active": "yes"
+  },
+  {
+   "id": "U02",
+   "name": "Brayo",
+   "role": "staff",
+   "pin": "4826",
+   "active": "yes"
+  },
+  {
+   "id": "U03",
+   "name": "Jonte",
+   "role": "staff",
+   "pin": "5193",
+   "active": "yes"
+  },
+  {
+   "id": "U04",
+   "name": "Kezia",
+   "role": "staff",
+   "pin": "6742",
+   "active": "yes"
+  },
+  {
+   "id": "U05",
+   "name": "F4E Procurement",
+   "role": "f4e",
+   "pin": "2958",
+   "active": "yes"
+  },
+  {
+   "id": "U10",
+   "name": "Tony",
+   "role": "admin",
+   "pin": "8801",
+   "active": "yes",
+   "vendorId": "V02"
+  },
+  {
+   "id": "U11",
+   "name": "Otieno",
+   "role": "staff",
+   "pin": "8802",
+   "active": "yes",
+   "vendorId": "V02"
+  },
+  {
+   "id": "U20",
+   "name": "Kagundu Kitchen",
+   "role": "kitchen",
+   "pin": "3141",
+   "active": "yes",
+   "kitchenId": "K01"
+  },
+  {
+   "id": "U21",
+   "name": "Tony Test Kitchen",
+   "role": "kitchen",
+   "pin": "3142",
+   "active": "yes",
+   "kitchenId": "K20"
+  },
+  {
+   "id": "U06",
+   "name": "Mwangi",
+   "role": "broker",
+   "pin": "7001",
+   "active": "yes"
+  },
+  {
+   "id": "U31",
+   "name": "Muruka Kitchen",
+   "role": "kitchen",
+   "pin": "4001",
+   "active": "yes",
+   "kitchenId": "K02"
+  },
+  {
+   "id": "U32",
+   "name": "Kenol Kitchen",
+   "role": "kitchen",
+   "pin": "4002",
+   "active": "yes",
+   "kitchenId": "K03"
+  },
+  {
+   "id": "U33",
+   "name": "Kambiti Kitchen",
+   "role": "kitchen",
+   "pin": "4003",
+   "active": "yes",
+   "kitchenId": "K04"
+  },
+  {
+   "id": "U34",
+   "name": "Makuyu Kitchen",
+   "role": "kitchen",
+   "pin": "4004",
+   "active": "yes",
+   "kitchenId": "K05"
+  },
+  {
+   "id": "U35",
+   "name": "Ithanga Kitchen",
+   "role": "kitchen",
+   "pin": "4005",
+   "active": "yes",
+   "kitchenId": "K06"
+  },
+  {
+   "id": "U38",
+   "name": "Kigumo Kitchen",
+   "role": "kitchen",
+   "pin": "4008",
+   "active": "yes",
+   "kitchenId": "K21"
+  },
+  {
+   "id": "U39",
+   "name": "Kinyona Kitchen",
+   "role": "kitchen",
+   "pin": "4009",
+   "active": "yes",
+   "kitchenId": "K22"
+  },
+  {
+   "id": "U40",
+   "name": "Gaichanjiru Kitchen",
+   "role": "kitchen",
+   "pin": "4010",
+   "active": "yes",
+   "kitchenId": "K23"
+  },
+  {
+   "id": "U41",
+   "name": "Kahumbu Kitchen",
+   "role": "kitchen",
+   "pin": "4011",
+   "active": "yes",
+   "kitchenId": "K24"
+  },
+  {
+   "id": "U42",
+   "name": "Muthithi Kitchen",
+   "role": "kitchen",
+   "pin": "4012",
+   "active": "yes",
+   "kitchenId": "K25"
+  },
+  {
+   "id": "U43",
+   "name": "Kandara Kitchen",
+   "role": "kitchen",
+   "pin": "4013",
+   "active": "yes",
+   "kitchenId": "K26"
+  },
+  {
+   "id": "U44",
+   "name": "Ng'Araria Kitchen",
+   "role": "kitchen",
+   "pin": "4014",
+   "active": "yes",
+   "kitchenId": "K27"
+  },
+  {
+   "id": "U45",
+   "name": "Ruchu Kitchen",
+   "role": "kitchen",
+   "pin": "4015",
+   "active": "yes",
+   "kitchenId": "K28"
+  },
+  {
+   "id": "U46",
+   "name": "Ithiru Kitchen",
+   "role": "kitchen",
+   "pin": "4016",
+   "active": "yes",
+   "kitchenId": "K29"
+  },
+  {
+   "id": "U47",
+   "name": "Gaturi Kitchen",
+   "role": "kitchen",
+   "pin": "4017",
+   "active": "yes",
+   "kitchenId": "K30"
+  }
+ ],
+ "Kitchens": [
+  {
+   "id": "K01",
+   "name": "Kagundu-ini kitchen",
+   "ward": "Kagundu-ini",
+   "schools": 6,
+   "active": "yes",
+   "population": 1927
+  },
+  {
+   "id": "K02",
+   "name": "Muruka kitchen",
+   "ward": "Muruka",
+   "schools": 4,
+   "active": "yes",
+   "population": 1410
+  },
+  {
+   "id": "K03",
+   "name": "Kenol kitchen",
+   "ward": "Kenol",
+   "schools": 7,
+   "active": "yes",
+   "population": 2260
+  },
+  {
+   "id": "K04",
+   "name": "Kambiti kitchen",
+   "ward": "Kambiti",
+   "schools": 3,
+   "active": "yes",
+   "population": 980
+  },
+  {
+   "id": "K05",
+   "name": "Makuyu kitchen",
+   "ward": "Makuyu",
+   "schools": 5,
+   "active": "yes",
+   "population": 1675
+  },
+  {
+   "id": "K06",
+   "name": "Ithanga kitchen",
+   "ward": "Ithanga",
+   "schools": 4,
+   "active": "yes",
+   "population": 1120
+  },
+  {
+   "id": "K09",
+   "name": "Closed kitchen",
+   "ward": "Old",
+   "schools": "",
+   "active": "no"
+  },
+  {
+   "id": "K20",
+   "name": "Kangari kitchen",
+   "ward": "Kangari",
+   "schools": 5,
+   "active": "yes",
+   "population": 1500,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K21",
+   "name": "Kigumo kitchen",
+   "ward": "Kigumo",
+   "schools": 4,
+   "active": "yes",
+   "population": 1320,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K22",
+   "name": "Kinyona kitchen",
+   "ward": "Kinyona",
+   "schools": 3,
+   "active": "yes",
+   "population": 890,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K23",
+   "name": "Gaichanjiru kitchen",
+   "ward": "Gaichanjiru",
+   "schools": 6,
+   "active": "yes",
+   "population": 1740,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K24",
+   "name": "Kahumbu kitchen",
+   "ward": "Kahumbu",
+   "schools": 3,
+   "active": "yes",
+   "population": 1010,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K25",
+   "name": "Muthithi kitchen",
+   "ward": "Muthithi",
+   "schools": 4,
+   "active": "yes",
+   "population": 1260,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K26",
+   "name": "Kandara kitchen",
+   "ward": "Kandara",
+   "schools": 7,
+   "active": "yes",
+   "population": 2105,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K27",
+   "name": "Ng'araria kitchen",
+   "ward": "Ng'araria",
+   "schools": 2,
+   "active": "yes",
+   "population": 760,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K28",
+   "name": "Ruchu kitchen",
+   "ward": "Ruchu",
+   "schools": 3,
+   "active": "yes",
+   "population": 930,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K29",
+   "name": "Ithiru kitchen",
+   "ward": "Ithiru",
+   "schools": 4,
+   "active": "yes",
+   "population": 1180,
+   "vendorId": "V02"
+  },
+  {
+   "id": "K30",
+   "name": "Gaturi kitchen",
+   "ward": "Gaturi",
+   "schools": "",
+   "active": "yes",
+   "population": "",
+   "vendorId": "V02"
+  }
+ ],
+ "Sources": [
+  {
+   "id": "F-001",
+   "name": "Kilimobora Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "F",
+   "county": "Kirinyaga",
+   "ward": "Mwea",
+   "lat": -0.69,
+   "lng": 37.35,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "F-002",
+   "name": "Wanjiru Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "F",
+   "county": "Kirinyaga",
+   "ward": "Kutus",
+   "lat": -0.57,
+   "lng": 37.32,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "F-003",
+   "name": "Kamau Shamba",
+   "phone": "",
+   "type": "farm",
+   "gender": "M",
+   "county": "Murang'a",
+   "ward": "Makuyu",
+   "lat": -0.9,
+   "lng": 37.18,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "F-004",
+   "name": "Nyambura Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "F",
+   "county": "Murang'a",
+   "ward": "Kenol",
+   "lat": -0.93,
+   "lng": 37.13,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "F-005",
+   "name": "Gitau Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "",
+   "county": "Embu",
+   "ward": "Mbeere",
+   "lat": -0.68,
+   "lng": 37.6,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "F-006",
+   "name": "Mama Ciku Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "F",
+   "county": "Kirinyaga",
+   "ward": "Kagio",
+   "lat": -0.62,
+   "lng": 37.25,
+   "consent": "yes",
+   "createdBy": "U06",
+   "vendorId": ""
+  },
+  {
+   "id": "G-001",
+   "name": "Mwea Growers Group",
+   "phone": "",
+   "type": "group",
+   "gender": "",
+   "county": "Kirinyaga",
+   "ward": "Mwea",
+   "lat": -0.7,
+   "lng": 37.36,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "G-002",
+   "name": "Kambiti Women Group",
+   "phone": "",
+   "type": "group",
+   "gender": "",
+   "county": "Murang'a",
+   "ward": "Kambiti",
+   "lat": -0.95,
+   "lng": 37.25,
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "M-001",
+   "name": "Makutano Market",
+   "phone": "",
+   "type": "market",
+   "gender": "",
+   "county": "Kirinyaga",
+   "ward": "Makutano",
+   "lat": "",
+   "lng": "",
+   "consent": "yes",
+   "createdBy": "U01",
+   "vendorId": ""
+  },
+  {
+   "id": "M-002",
+   "name": "Kagio Market: Mama Njeri",
+   "phone": "",
+   "type": "market",
+   "gender": "",
+   "county": "Kirinyaga",
+   "ward": "Kagio",
+   "lat": "",
+   "lng": "",
+   "consent": "yes",
+   "createdBy": "U06",
+   "vendorId": ""
+  },
+  {
+   "id": "F-T01",
+   "name": "Njoroge Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "M",
+   "county": "Murang'a",
+   "ward": "Kangari",
+   "lat": -0.78,
+   "lng": 36.9,
+   "consent": "yes",
+   "createdBy": "U10",
+   "vendorId": "V02"
+  },
+  {
+   "id": "F-T02",
+   "name": "Wairimu Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "F",
+   "county": "Murang'a",
+   "ward": "Kigumo",
+   "lat": -0.8,
+   "lng": 36.95,
+   "consent": "yes",
+   "createdBy": "U10",
+   "vendorId": "V02"
+  },
+  {
+   "id": "F-T03",
+   "name": "Mugo Farm",
+   "phone": "",
+   "type": "farm",
+   "gender": "M",
+   "county": "Nyandarua",
+   "ward": "Njabini",
+   "lat": -0.72,
+   "lng": 36.66,
+   "consent": "yes",
+   "createdBy": "U10",
+   "vendorId": "V02"
+  },
+  {
+   "id": "G-T01",
+   "name": "Kinyona Farmers Group",
+   "phone": "",
+   "type": "group",
+   "gender": "",
+   "county": "Murang'a",
+   "ward": "Kinyona",
+   "lat": -0.75,
+   "lng": 36.88,
+   "consent": "yes",
+   "createdBy": "U10",
+   "vendorId": "V02"
+  },
+  {
+   "id": "M-T01",
+   "name": "Kangari Market",
+   "phone": "",
+   "type": "market",
+   "gender": "",
+   "county": "Murang'a",
+   "ward": "Kangari",
+   "lat": "",
+   "lng": "",
+   "consent": "yes",
+   "createdBy": "U10",
+   "vendorId": "V02"
+  }
+ ],
+ "Vendors": [
+  {
+   "id": "V01",
+   "name": "Chris",
+   "active": "yes"
+  },
+  {
+   "id": "V02",
+   "name": "Tony",
+   "active": "yes"
+  },
+  {
+   "id": "V03",
+   "name": "Vendor 3",
+   "active": "no"
+  },
+  {
+   "id": "V04",
+   "name": "Vendor 4",
+   "active": "no"
+  },
+  {
+   "id": "V05",
+   "name": "Vendor 5",
+   "active": "no"
+  }
+ ]
+}

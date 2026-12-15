@@ -98,6 +98,12 @@ async def ui():
         await pg.click("[data-act=ftab][data-id=trace]"); await pg.click("[data-act=fv][data-id='']")
         await pg.screenshot(path="/tmp/v-f4e-trace.png", full_page=True)
         t = await pg.inner_text("main"); assert "Wanjiru" not in t, "farm name leaked to F4E"
+        await pg.click("[data-act=ftab][data-id=impact]"); await pg.click("[data-act=fp][data-id=all]"); await pg.wait_for_selector(".hero-impact")
+        t = await pg.inner_text("main")
+        assert "pupils fed in 2 school kitchens" in t and "3,427" in t, t   # Kagundu 1,927 + Tony test kitchen 1,500
+        assert "Wanjiru" not in t and "Kilimobora" not in t and "Share this story" in t, t
+        assert await pg.locator("svg.chart rect").count() == 8
+        await pg.screenshot(path="/tmp/v-f4e-impact.png", full_page=True)
         # Chris sees the kitchen's difference on his own dashboard
         await pg.click("[data-act=settings]"); await pg.click("[data-act=logout]")
         await pg.fill("#l-name", "Chris"); await pg.fill("#l-pin", "7311"); await pg.click("[data-act=login]")

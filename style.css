@@ -181,3 +181,23 @@ pre.copy{white-space:pre-wrap;font:14px var(--font);background:var(--bg);border-
 .pinrow{display:flex;gap:8px;align-items:center}
 .pinrow input{flex:1}
 .pinrow .btn{flex:none;min-width:72px}
+
+/* donor story */
+.sw{display:block;font-size:13px;font-weight:500;opacity:.8;margin-top:1px}
+.bl2{display:inline-flex;flex-direction:column;align-items:center;text-align:center;line-height:1.2}
+.hero-impact{background:var(--accent);color:var(--accent-ink);border-radius:var(--radius);padding:18px 18px 16px;margin:4px 0 12px}
+.hero-impact b{display:block;font-size:46px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.hero-impact span{font-size:17px}
+.chain{background:var(--surface);border-radius:var(--radius);padding:6px 14px;position:relative}
+.chain .step{display:flex;gap:12px;align-items:center;padding:10px 0;position:relative}
+.chain .step + .step::before{content:"";position:absolute;left:19px;top:-10px;height:20px;border-left:2px dotted var(--accent)}
+.chain .ic{flex:none;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);background-repeat:no-repeat;background-position:center;background-size:24px}
+.ic.farm{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a9a68' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 21V10M12 13c-4 0-6-3-6-6 4 0 6 3 6 6zM12 11c0-3 2-6 6-6 0 3-2 6-6 6z'/%3E%3C/svg%3E")}
+.ic.truck{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a9a68' stroke-width='2'%3E%3Cpath d='M3 7h11v9H3zM14 10h4l3 3v3h-7z'/%3E%3Ccircle cx='7' cy='17.5' r='1.6'/%3E%3Ccircle cx='17' cy='17.5' r='1.6'/%3E%3C/svg%3E")}
+.ic.child{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%233a9a68'%3E%3Ccircle cx='12' cy='6' r='3.2'/%3E%3Cpath d='M8 21v-6a4 4 0 0 1 8 0v6z'/%3E%3C/svg%3E")}
+.chart{width:100%;height:auto;margin-top:6px;overflow:visible}
+.chart .bar{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1}
+.chart .bar.now{fill:var(--accent)}
+.chart .bl{font:600 12px var(--font);fill:var(--ink)}
+.chart .xl{font:12px var(--font);fill:var(--muted)}
+@media print{.top,.tabbar,.seg,.noprint,.note,.backrow{display:none!important}body{background:#fff}.main{padding:0}.card,.kpi,.chain{break-inside:avoid;border:1px solid #ddd}}

@@ -323,7 +323,7 @@ function photoField(id, label) {
   var p = ui.draft.photo, h = '<label>' + esc(label) + '</label><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1" class="hiddenfile" tabindex="-1" aria-hidden="true">';
   if (ui.photoBusy) h += '<div class="photobox" role="status"><b>Preparing photo…</b></div>';
   else if (photoKind(p) === "data") h += '<div class="photobox ok"><img class="thumb" alt="Photo attached" src="' + p + '"><div class="grow"><b><span class="dotok"></span>Photo attached</b><p class="small">Saved with this record. It uploads when the record syncs.</p><div class="btnrow"><button class="btn" data-act="takephoto" data-id="' + id + '">Retake</button><button class="btn" data-act="rmphoto">Remove</button></div></div></div>';
-  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '"><span class="cam" aria-hidden="true"></span>Take photo</button>';
+  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '"><span class="cam" aria-hidden="true"></span><span class="bl2">Take photo<span class="sw" lang="sw">Piga picha</span></span></button>';
   if (ui.photoErr) h += '<p class="err" role="alert">' + esc(ui.photoErr) + "</p>";
   return h;
 }
@@ -409,7 +409,7 @@ function vLogin() {
   h += '<div class="card"><label for="l-name">Your name</label><input id="l-name" autocomplete="username" autocapitalize="words" value="' + esc(ui.lastName || "") + '">';
   h += '<label for="l-pin">PIN</label><div class="pinrow"><input id="l-pin" type="' + (ui.showPin ? "text" : "password") + '" inputmode="numeric" autocomplete="current-password" maxlength="8"><button type="button" class="btn ghost" data-act="togglepin" aria-pressed="' + (ui.showPin ? "true" : "false") + '">' + (ui.showPin ? "Hide" : "Show") + "</button></div>";
   h += errLine();
-  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : "Log in") + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
+  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : '<span class="bl2">Log in<span class="sw" lang="sw">Ingia</span></span>') + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
   return h;
 }
 function vRelogin() {
@@ -418,14 +418,14 @@ function vRelogin() {
 
 /* ---------------- staff and broker screens ---------------- */
 function vStaffHome() {
-  var h = '<div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span>Collect at farm or market</button></div>';
+  var h = '<div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span><span class="bl2">Collect at farm or market<span class="sw" lang="sw">Kusanya shambani au sokoni</span></span></button></div>';
   var mine = S.data.assignments.filter(function (a) { return a.assignee === me().id && a.status !== "delivered"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   h += "<h2>My deliveries</h2>";
   if (!mine.length) h += '<div class="empty">No kitchens assigned to you right now. New assignments appear here.</div>';
   mine.forEach(function (a) {
     var k = kit(a.kitchenId), loaded = a.status === "loaded" && a.deliveryId;
     h += '<div class="card"><div class="row"><div class="grow"><b class="big">' + esc(k.name) + '</b><div class="small">' + nice(a.date) + (a.date === today() ? " · today" : "") + (k.ward ? " · " + esc(k.ward) : "") + "</div></div>" + statusPill(a.status) + "</div>" + qtyChips(qtyOf(a)) +
-      '<div class="actions"><button class="btn primary" data-act="' + (loaded ? "deliver" : "load") + '" data-id="' + esc(loaded ? a.deliveryId : a.id) + '">' + (loaded ? "Deliver at kitchen" : "Load truck") + "</button></div></div>";
+      '<div class="actions"><button class="btn primary" data-act="' + (loaded ? "deliver" : "load") + '" data-id="' + esc(loaded ? a.deliveryId : a.id) + '">' + (loaded ? '<span class="bl2">Deliver at kitchen<span class="sw" lang="sw">Peleka jikoni</span></span>' : '<span class="bl2">Load truck<span class="sw" lang="sw">Pakia gari</span></span>') + "</button></div></div>";
   });
   var lots = S.data.lots.filter(function (l) { return l.by === me().id && lotLeft(l) > 0; }).sort(function (a, b) { return a.time < b.time ? 1 : -1; });
   h += "<h2>Collected, not yet loaded</h2>";
@@ -539,10 +539,64 @@ function vRecall() {
   });
   return h;
 }
-function vImpact(o, masked) {
-  var h = '<h1 class="title">Impact</h1><div class="kpis"><div class="kpi"><b>' + o.farms + '</b><span>Smallholder farms</span></div><div class="kpi"><b>' + o.groups + '</b><span>Farmer groups</span></div><div class="kpi"><b>' + (o.gend ? pct(o.women, o.gend) : "n/a") + '</b><span>Farms led by women, where recorded</span></div><div class="kpi"><b>' + Object.keys(o.county).length + '</b><span>Counties sourced from</span></div><div class="kpi"><b>' + Object.keys(o.kitchens).length + '</b><span>Kitchens supplied</span></div><div class="kpi"><b>' + (o.schools || "n/a") + "</b><span>Schools served</span></div><div class=\"kpi\"><b>" + (o.population ? o.population.toLocaleString("en-KE") : "n/a") + "</b><span>Pupils fed</span></div></div>";
-  h += '<div class="card"><b>Kilos by county of origin</b>' + bars(o.county) + '</div><div class="card"><b>Kilos by item</b>' + bars(o.crop, function (k) { return crop(k).name; }) + "</div>";
-  h += '<p class="small">' + (masked ? "Totals only. No farmer names or phone numbers are shown here." : "Counts include only sources registered with consent. Gender is optional and shown only as a share.") + "</p>";
+/* Impact: the donor story. Farm -> kitchen -> child, with proof and a trend. Aggregates only. */
+function impactData(vid) {
+  var D = S.data, o = { kg: 0, deliveries: 0, checked: 0, ontime: 0, due: 0, traced: 0, loaded: 0, lots: {}, ev: 0, lotN: 0, farms: {}, groups: {}, markets: {}, kitchens: {}, county: {}, crop: {}, weeks: [0, 0, 0, 0, 0, 0, 0, 0] };
+  var t0 = new Date(today() + "T00:00:00");
+  D.deliveries.forEach(function (d) {
+    if (d.status !== "delivered" || (vid && d.vendorId && d.vendorId !== vid)) return;
+    var acc = d.kStatus ? d.kAccepted : d.accepted, a = 0, c;
+    for (c in (acc || {})) a += num(acc[c]);
+    var wk = Math.floor((t0 - new Date(d.date + "T00:00:00")) / 604800000);
+    if (wk >= 0 && wk < 8) o.weeks[7 - wk] += a;
+    if (!inPeriod(d.date)) return;
+    o.deliveries++; o.kg += a; o.kitchens[d.kitchenId] = 1; if (d.kStatus) o.checked++; if (!isLate(d)) o.ontime++;
+    (d.lines || []).forEach(function (l) {
+      var lot = by(D.lots, l.lotId); if (!lot) return; var sr = src(lot.sourceId), k = num(l.kg);
+      o.loaded += k; o.traced += k;
+      (sr.type === "market" ? o.markets : sr.type === "group" ? o.groups : o.farms)[sr.id] = 1;
+      var cty = sr.county || "Not recorded"; o.county[cty] = (o.county[cty] || 0) + k; o.crop[lot.crop] = (o.crop[lot.crop] || 0) + k;
+      if (!o.lots[lot.id]) { o.lots[lot.id] = 1; o.lotN++; if ((lot.gps || lot.lat) && (lot.photo === 1 || gotPhoto(lot))) o.ev++; }
+    });
+  });
+  o.pupils = 0; o.schools = 0; Object.keys(o.kitchens).forEach(function (k) { o.pupils += num(kit(k).population); o.schools += num(kit(k).schools); });
+  var women = 0, gend = 0;
+  if (D.f4eStats) { women = D.f4eStats.women; gend = D.f4eStats.gend; }
+  else Object.keys(o.farms).forEach(function (id) { var sr = src(id); if (sr.gender) { gend++; if (sr.gender === "F") women++; } });
+  o.women = women; o.gend = gend;
+  o.nFarms = Object.keys(o.farms).length; o.nGroups = Object.keys(o.groups).length; o.nMarkets = Object.keys(o.markets).length; o.nKitchens = Object.keys(o.kitchens).length;
+  return o;
+}
+function n0(x) { return Math.round(x).toLocaleString("en-KE"); }
+function weekChart(w) {
+  var max = Math.max.apply(null, w.concat([1])), bw = 30, gap = 10, H = 110, x0 = 6, lab = [];
+  var t0 = new Date(today() + "T00:00:00");
+  var bars = w.map(function (v, i) {
+    var h = Math.round((v / max) * (H - 22)), x = x0 + i * (bw + gap), y = H - h;
+    var d = new Date(t0.getTime() - (7 - i) * 604800000 + 86400000); lab.push(d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]);
+    return '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(h, 1) + '" rx="5" class="' + (i === 7 ? "bar now" : "bar") + '"></rect>' + (i === 7 || v === max ? '<text x="' + (x + bw / 2) + '" y="' + (y - 5) + '" text-anchor="middle" class="bl">' + n0(v) + "</text>" : "");
+  }).join("");
+  var xl = '<text x="' + x0 + '" y="' + (H + 16) + '" class="xl">' + lab[0] + '</text><text x="' + (x0 + 7 * (bw + gap) + bw) + '" y="' + (H + 16) + '" text-anchor="end" class="xl">This week so far</text>';
+  return '<svg class="chart" viewBox="0 0 320 132" role="img" aria-label="Kilos delivered each week, last 8 weeks: ' + w.map(function (v) { return Math.round(v); }).join(", ") + '">' + bars + xl + "</svg>";
+}
+function impactText(o) {
+  var per = ui.fp === "all" ? "Since the pilot started" : "In the last " + ui.fp + " days";
+  return per + ", " + n0(o.pupils) + " pupils in " + plural(o.nKitchens, "school kitchen", "school kitchens") + " ate meals made with " + kg(o.kg) + " of fresh produce from " + plural(o.nFarms, "smallholder farm", "smallholder farms") + " and " + plural(o.nGroups, "farmer group", "farmer groups") + (o.gend ? " (" + pct(o.women, o.gend) + " of farms are led by women, where recorded)" : "") + ". " + pct(o.traced, o.loaded) + " of the kilos are traced to a registered farm, group or market, and " + pct(o.checked, o.deliveries) + " of deliveries were checked by the kitchen on arrival. Lishatrace: every school meal, traced from farm to child.";
+}
+function vImpact(o0, masked) {
+  var o = impactData(masked && ui.fv ? ui.fv : null);
+  var h = '<h1 class="title">Impact</h1>' + (masked ? vendorBar() : "") + periodBar();
+  if (!o.deliveries) return h + '<div class="empty">No deliveries in this period yet. Choose All to see everything.</div>';
+  h += '<div class="hero-impact"><b>' + n0(o.pupils) + '</b><span>pupils fed in ' + plural(o.nKitchens, "school kitchen", "school kitchens") + "</span></div>";
+  h += '<div class="chain" aria-label="From farm to child">' +
+    '<div class="step"><span class="ic farm" aria-hidden="true"></span><div><b>' + (o.nFarms + o.nGroups) + ' farms and groups</b><div class="small">' + (o.gend ? pct(o.women, o.gend) + " led by women · " : "") + plural(o.nMarkets, "market trader", "market traders") + "</div></div></div>" +
+    '<div class="step"><span class="ic truck" aria-hidden="true"></span><div><b>' + kg(o.kg) + ' delivered</b><div class="small">' + plural(o.deliveries, "delivery", "deliveries") + " · " + pct(o.ontime, o.deliveries) + " on the day</div></div></div>" +
+    '<div class="step"><span class="ic child" aria-hidden="true"></span><div><b>' + n0(o.pupils) + ' pupils</b><div class="small">' + plural(o.nKitchens, "kitchen", "kitchens") + (o.schools ? " · " + plural(o.schools, "school", "schools") : "") + "</div></div></div></div>";
+  h += '<h2>Proof</h2><div class="kpis"><div class="kpi"><b>' + pct(o.traced, o.loaded) + '</b><span>of kilos traced to a registered farm, group or market</span></div><div class="kpi"><b>' + pct(o.checked, o.deliveries) + '</b><span>of deliveries checked by the kitchen on arrival</span></div><div class="kpi"><b>' + pct(o.ev, o.lotN) + '</b><span>of collections with GPS and a photo</span></div><div class="kpi"><b>' + pct(o.ontime, o.deliveries) + "</b><span>delivered on the day</span></div></div>";
+  h += '<div class="card"><b>Kilos delivered each week</b><p class="small">Last 8 weeks, accepted by kitchens</p>' + weekChart(o.weeks) + "</div>";
+  h += '<div class="card"><b>Where the food was grown</b>' + bars(o.county) + '</div><div class="card"><b>What children ate</b>' + bars(o.crop, function (k) { return crop(k).name; }) + "</div>";
+  h += '<div class="actions noprint"><button class="btn primary big" data-act="shareimpact">Share this story</button><button class="btn" data-act="printimpact">Print or save as PDF</button></div>';
+  h += '<p class="small">Totals only: no farmer names, phone numbers or locations. Pupils are the population of the kitchens actually supplied in this period. Where a kitchen checked a delivery, its own count is used.</p>';
   return h;
 }
 function vAssign() {
@@ -583,7 +637,7 @@ function vMore() {
     S.data.sources.forEach(function (s) { var t = 0; S.data.lots.forEach(function (l) { if (l.sourceId === s.id) t += num(l.kg); }); h += '<div class="item"><div class="grow"><b>' + esc(s.name) + '</b><div class="small">' + typeLabel(s.type) + (s.county ? " · " + esc(s.county) : "") + (s.ward ? ", " + esc(s.ward) : "") + (s.phone ? " · " + esc(s.phone) : "") + "</div><div class=\"small\">" + idLine(s.id) + (s.createdBy ? " · added by " + esc(stf(s.createdBy).name) : "") + "</div>" + (s.lat ? '<a class="linkbtn" href="https://maps.google.com/?q=' + encodeURIComponent(s.lat + "," + s.lng) + '" target="_blank" rel="noopener">Open map</a>' : "") + '</div><div class="kgv">' + kg(t) + "</div></div>"; });
     return h + "</div>";
   }
-  if (ui.more === "impact") return backBtn("moreback") + vImpact(stats(), false);
+  if (ui.more === "impact") return backBtn("moreback") + vImpact(null, false);
   if (ui.more === "activity") return backBtn("moreback") + '<h1 class="title">Who recorded what</h1><div class="group">' + (S.data.log || []).map(function (l) { return '<div class="item"><div class="grow"><b>' + esc(l.who) + '</b> ' + esc(l.action) + '<div class="small">' + niceTime(l.time) + "</div></div></div>"; }).join("") + "</div>";
   if (ui.more === "field") return backBtn("moreback") + '<p class="small">The field screens, for when you collect or deliver yourself.</p>' + vStaffHome();
   var items = [["sources", "Farms and markets", "The source register"], ["impact", "Impact", "Farms, counties and kilos for funders"], ["activity", "Activity", "Who recorded what, and when"], ["field", "Field work", "Collect, load and deliver yourself"], ["f4e", "F4E view", "Preview what F4E procurement sees"], ["settings", "Settings", "Sync, account and version"]];
@@ -605,7 +659,7 @@ function vKitchen() {
       return '<div class="item"><div class="grow">' + cropDot(c) + "<b>" + esc(c.name) + "</b>" + (open ? '<label class="small" for="kq-' + c.id + '">Kilos you received</label><input id="kq-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" value="' + v + '">' : "") + '</div>' + (open ? "" : '<div class="kgv">' + v + ' kg<br><span class="small">on the note</span></div>') + "</div>";
     }).join("") + "</div>";
     if (open) h += '<label for="k-note">What was different?</label><input id="k-note" autocomplete="off" placeholder="e.g. 10 kg of tomato was rotten and sent back">' + errLine() + '<div class="btngrid"><button class="btn" data-act="kcancel">Cancel</button><button class="btn primary" data-act="ksend" data-id="' + esc(d.id) + '">Send</button></div>';
-    else h += '<div class="btngrid"><button class="btn" data-act="kdiff" data-id="' + esc(d.id) + '">Something is different</button><button class="btn primary" data-act="kok" data-id="' + esc(d.id) + '">Yes, this is right</button></div>';
+    else h += '<div class="btngrid"><button class="btn" data-act="kdiff" data-id="' + esc(d.id) + '"><span class="bl2">Something is different<span class="sw" lang="sw">Kuna tofauti</span></span></button><button class="btn primary" data-act="kok" data-id="' + esc(d.id) + '"><span class="bl2">Yes, this is right<span class="sw" lang="sw">Ndiyo, ni sawa</span></span></button></div>';
     h += "</div>";
   });
   if (way.length) { h += '<h2>On the way</h2><div class="group">' + way.map(function (d) { var t = 0, c; for (c in (d.crops || {})) t += num(d.crops[c]); return '<div class="item"><div class="grow"><b>' + esc(vendorName(d.vendorId)) + '</b><div class="small">' + nice(d.date) + '</div></div><div class="kgv">' + kg(t) + "</div></div>"; }).join("") + "</div>"; }
@@ -655,13 +709,13 @@ function vF4E() {
     var nk = {}; S.data.kitchens.forEach(function (k) { if (k.active !== "no") nk[k.id] = 1; });
     h += '<h1 class="title">Supplier pilot</h1><p class="small sub">' + plural(vs.length, "vendor", "vendors") + " · " + plural(Object.keys(nk).length, "kitchen", "kitchens") + "</p>" + periodBar();
     all = vm(null);
-    h += '<div class="goals">' + goalCard("Deliveries", all.dScore, "On time " + p100(all.onTime) + " · Filled " + p100(all.fill)) + goalCard("Traceability", all.tScore, "Traced " + p100(all.traced) + " · Evidence " + p100(all.evidence)) + "</div>";
+    h += '<div class="goals">' + goalCard("Deliveries", all.dScore, "On time " + p100(all.onTime) + " · Filled " + p100(all.fill)) + goalCard("Traceability", all.tScore, "Traced " + p100(all.traced) + " · Photo and GPS " + p100(all.evidence)) + "</div>";
     h += '<h2>Vendors</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<button class="item tap" data-act="fvgo" data-id="' + esc(v.id) + '"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + plural(Object.keys(m.kitchens).length, "kitchen", "kitchens") + " · " + plural(m.due, "order", "orders") + '</div><div class="pills">' + goalPill("Deliveries", m.dScore) + goalPill("Traceability", m.tScore) + '</div></div><span class="chev" aria-hidden="true">›</span></button>'; }).join("") + "</div>";
     var att = [];
-    if (all.missed.length) att.push(plural(all.missed.length, "order", "orders") + " not delivered on the day");
-    if (all.diffs.length) att.push(plural(all.diffs.length, "kitchen difference", "kitchen differences") + " reported");
-    if (all.recalls) att.push(plural(all.recalls, "recall", "recalls") + " open");
-    h += "<h2>Needs attention</h2>" + (att.length ? '<div class="group">' + att.map(function (t) { return '<div class="item"><div class="grow">' + t + "</div></div>"; }).join("") + "</div>" : '<div class="empty">Nothing needs attention.</div>');
+    if (all.missed.length) att.push([plural(all.missed.length, "order", "orders") + " not delivered on the day", "deliveries"]);
+    if (all.diffs.length) att.push([plural(all.diffs.length, "kitchen difference", "kitchen differences") + " reported", "deliveries"]);
+    if (all.recalls) att.push([plural(all.recalls, "recall", "recalls") + " open", "trace"]);
+    h += "<h2>Needs attention</h2>" + (att.length ? '<div class="group">' + att.map(function (t) { return '<button class="item tap" data-act="gotab" data-id="' + t[1] + '"><div class="grow">' + t[0] + '</div><span class="chev" aria-hidden="true">›</span></button>'; }).join("") + "</div>" : '<div class="empty">Nothing needs attention.</div>');
     h += '<p class="small">Each goal shows its weaker number. Deliveries: on time and kilos filled against the order, using the kitchen\'s own count where it has confirmed. Traceability: kilos traced to a registered farm, group or market, and lots with both GPS and a photo.</p>';
   }
   if (ui.ftab === "deliveries") {
@@ -682,12 +736,12 @@ function vF4E() {
   if (ui.ftab === "trace") {
     h += '<h1 class="title">Traceability</h1>' + vendorBar() + periodBar();
     h += '<div class="kpis"><div class="kpi"><b>' + kg(all.loaded) + '</b><span>Delivered</span></div><div class="kpi"><b>' + p100(all.traced) + '</b><span>Traced to a registered source</span></div><div class="kpi"><b>' + pct(all.farm, all.loaded) + '</b><span>From farms or farmer groups</span></div><div class="kpi"><b>' + p100(all.evidence) + "</b><span>Lots with GPS and photo</span></div></div>";
-    if (!ui.fv && vs.length > 1) h += '<h2>By vendor</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<div class="item"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + kg(m.loaded) + " · traced " + p100(m.traced) + " · evidence " + p100(m.evidence) + (m.recalls ? " · " + plural(m.recalls, "open recall", "open recalls") : "") + "</div></div>" + goalPill("", m.tScore) + "</div>"; }).join("") + "</div>";
+    if (!ui.fv && vs.length > 1) h += '<h2>By vendor</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<div class="item"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + kg(m.loaded) + " · traced " + p100(m.traced) + " · photo and GPS " + p100(m.evidence) + (m.recalls ? " · " + plural(m.recalls, "open recall", "open recalls") : "") + "</div></div>" + goalPill("", m.tScore) + "</div>"; }).join("") + "</div>";
     var open = S.data.recalls.filter(function (r) { return r.status !== "Closed" && (!ui.fv || !r.vendorId || r.vendorId === ui.fv); });
     if (open.length) { h += "<h2>Open recalls</h2>"; open.forEach(function (r) { var aff = affected(r), last = (r.actions || []).slice(-1)[0]; h += '<div class="card"><b>' + esc(vendorName(r.vendorId)) + ": " + (r.scope === "lot" ? "one lot" : "source " + esc(r.ref)) + '</b><p class="small">Opened ' + niceTime(r.openedAt) + " · " + plural(aff.length, "delivery", "deliveries") + " affected · last step: " + esc(last ? last.what : "none yet") + "</p></div>"; }); }
     h += "<h2>Trace a delivery</h2>" + tracePicker(true);
   }
-  if (ui.ftab === "impact") h += vImpact(stats(), true);
+  if (ui.ftab === "impact") h += vImpact(null, true);
   if (ui.ftab === "assign") {
     h += '<h1 class="title">Assign suppliers</h1><div class="note">Preview for discussion with F4E. Nothing here is saved.</div><div class="card preview"><label for="f-s">Supplier</label><select id="f-s"><option>Your company</option><option>Supplier B (example)</option><option>Supplier C (example)</option></select><label for="f-k">Kitchen</label><select id="f-k">' + liveKitchens().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + "</option>"; }).join("") + '</select><label for="f-d">Delivery date</label><input id="f-d" type="date" value="' + addDays(2) + '"><label for="f-n">Order</label><input id="f-n" placeholder="e.g. Tomato 450 kg, onion 300 kg" autocomplete="off"><div class="actions"><button class="btn primary" data-act="savef4e">Assign supplier</button></div></div><div class="group">' + ui.f4eAssign.map(function (f) { return '<div class="item"><div class="grow"><b>' + esc(f.supplier) + '</b><div class="small">' + esc(kit(f.kitchenId).name) + " · " + nice(f.date) + " · " + esc(f.note) + "</div></div></div>"; }).join("") + "</div>";
   }
@@ -828,6 +882,13 @@ var A = {
   more: function (id) { if (id === "settings") { ui.settings = true; return fresh(); } if (id === "f4e") { ui.asF4E = true; ui.ftab = "overview"; return fresh(); } ui.more = id; fresh(); },
   fp: function (id) { ui.fp = id; render(); },
   fv: function (id) { ui.fv = id || ""; render(); },
+  shareimpact: function () {
+    var t = impactText(impactData(role() === "f4e" && ui.fv ? ui.fv : null));
+    if (navigator.share) { navigator.share({ title: "Lishatrace impact", text: t }).catch(function () {}); return; }
+    try { navigator.clipboard.writeText(t).then(function () { toast("Copied. Paste it into an email or WhatsApp."); }); } catch (e) { toast(t); }
+  },
+  printimpact: function () { window.print(); },
+  gotab: function (id) { ui.ftab = id; fresh(); },
   fvgo: function (id) { ui.fv = id; ui.ftab = "deliveries"; fresh(); },
   togglepin: function () { var v = val("l-pin"), n = val("l-name"); ui.showPin = !ui.showPin; render(); var p = document.getElementById("l-pin"); if (p) { p.value = v; p.focus(); } var nm = document.getElementById("l-name"); if (nm && n) nm.value = n; },
   kok: function (id) { var d = by(S.data.deliveries, id); if (!d) return; var acc = {}; CROPS.forEach(function (c) { if (d.crops && d.crops[c.id]) acc[c.id] = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); }); queue("kconfirm", { id: id, accepted: acc, note: "", differs: false, t: stamp() }).then(function () { ui.done = { title: "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); }); },

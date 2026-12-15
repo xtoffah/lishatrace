@@ -47,7 +47,8 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(ROOT, "backend/Code.gs"), "utf8"), ctx);
 ctx.setup();
-const seed = JSON.parse(fs.readFileSync(path.join(__dirname, "seed.json"), "utf8"));
+// SEED=test/demo-seed.json gives a bigger, realistic pilot for screenshots and manual checks.
+const seed = JSON.parse(fs.readFileSync(process.env.SEED ? path.resolve(process.env.SEED) : path.join(__dirname, "seed.json"), "utf8"));
 for (const tab of Object.keys(seed)) {
   const cols = ctx.TABS[tab];
   seed[tab].forEach(o => { sheets[tab].rows.push(cols.map(c => String(o[c] ?? ""))); });
@@ -68,4 +69,4 @@ http.createServer((req, res) => {
   const f = path.join(ROOT, p);
   if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); res.end("not found"); return; }
   res.writeHead(200, { "Content-Type": types[path.extname(f)] || "application/octet-stream" }); res.end(fs.readFileSync(f));
-}).listen(8080, () => console.log("mock on 8080"));
+}).listen(Number(process.env.PORT) || 8080, () => console.log("mock on " + (Number(process.env.PORT) || 8080)));
