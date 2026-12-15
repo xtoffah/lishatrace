@@ -1072,6 +1072,8 @@ function boot() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   Promise.all([kvGet("session"), kvGet("server"), kvGet("lastSync"), obAll(), kvGet("prefs"), kvGet("lastName")]).then(function (r) {
     ui.lastName = r[5] || "";
+    // A personal link (?u=Name) fills in the name, so people only type their PIN.
+    try { var qu = new URLSearchParams(location.search).get("u"); if (qu && !r[0]) ui.lastName = qu.slice(0, 60); } catch (e) {}
     S.session = r[0] || null; S.server = r[1] || emptyData(); S.lastSync = r[2] || ""; S.outbox = (r[3] || []).sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
     S.prefs = r[4] || { receivers: {} }; if (!S.prefs.receivers) S.prefs.receivers = {};
     if (S.session && String(S.session.token || "").split(".").length !== 3) S.needLogin = true;
