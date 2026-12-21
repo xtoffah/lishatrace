@@ -4,11 +4,11 @@
 "use strict";
 var CFG = window.LISHA_CONFIG || {};
 var CROPS = [
-  { id: "tomato", name: "Tomato", sw: "Nyanya", c: "#c8402f" },
-  { id: "onion", name: "Onion", sw: "Kitunguu", c: "#9a5a8c" },
-  { id: "cabbage", name: "Cabbage", sw: "Kabichi", c: "#6f9e4c" },
-  { id: "carrot", name: "Carrot", sw: "Karoti", c: "#e0852b" },
-  { id: "sukuma", name: "Sukuma wiki", sw: "Kales", c: "#2f7d4f" }
+  { id: "tomato", name: "Tomato", c: "#c8402f" },
+  { id: "onion", name: "Onion", c: "#9a5a8c" },
+  { id: "cabbage", name: "Cabbage", c: "#6f9e4c" },
+  { id: "carrot", name: "Carrot", c: "#e0852b" },
+  { id: "sukuma", name: "Sukuma wiki", c: "#2f7d4f" }
 ];
 var REASONS = ["Rot", "Damage", "Wrong size", "Pests", "Wet"];
 var MY_COUNTIES = ["Kirinyaga", "Murang'a", "Embu", "Narok"];
@@ -71,7 +71,7 @@ function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function kg(n) { return Math.round(n).toLocaleString("en-KE") + " kg"; }
 function pct(a, b) { return b > 0 ? Math.round(100 * a / b) + "%" : "n/a"; }
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
-function crop(id) { for (var i = 0; i < CROPS.length; i++) if (CROPS[i].id === id) return CROPS[i]; return { id: id, name: String(id), sw: "", c: "#888" }; }
+function crop(id) { for (var i = 0; i < CROPS.length; i++) if (CROPS[i].id === id) return CROPS[i]; return { id: id, name: String(id), c: "#888" }; }
 function by(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
 function src(id) { return by(S.data.sources, id) || { id: id, name: String(id || "Unknown source"), type: "farm", county: "", ward: "" }; }
 function liveKitchens() { return S.data.kitchens.filter(function (k) { return k.active !== "no"; }); }
@@ -142,7 +142,8 @@ function api(body) {
   var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
   var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 60000);
   return fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined, redirect: "follow" })
-    .then(function (r) { return r.json(); })
+    .then(function (r) { return r.json().catch(function () { throw new Error("The server gave an unexpected answer. Try again in a minute."); }); },
+          function () { throw new Error("Could not reach Lishatrace. Check your signal or data bundle, then try again."); })
     .then(function (j) { clearTimeout(timer); if (!j.ok) throw new Error(j.error || "Server error"); return j; },
           function (e) { clearTimeout(timer); throw e; });
 }
@@ -174,7 +175,10 @@ function queue(type, data) {
   var op = { opId: uid("OP"), seq: Date.now() * 1000 + (queue.n = ((queue.n || 0) + 1) % 1000), type: type, data: data, by: me().id, createdAt: stamp() };
   S.outbox.push(op);
   applyLocal(op);
-  return obPut(op).then(function () { S.retryMs = 0; setTimeout(sync, 50); return op; });
+  return obPut(op).then(function () { S.retryMs = 0; setTimeout(sync, 50); return op; }, function () {
+    S.outbox = S.outbox.filter(function (o) { return o.opId !== op.opId; }); rebuild();
+    throw new Error("Not saved. This phone is out of space. Delete some photos or apps, then try again.");
+  });
 }
 
 function pullData() {
@@ -249,7 +253,7 @@ function fixText() {
   return '<span class="flag">No location. Turn on Location in your phone settings. You can still save.</span> <button class="linkbtn" data-act="retryfix">Try again</button>';
 }
 function showFix() { var el = document.getElementById("gpsline"); if (el) el.innerHTML = fixText(); }
-function gpsLine() { return '<p class="small gps" id="gpsline">' + fixText() + "</p>"; }
+function gpsLine() { return '<p class="small gps" id="gpsline" role="status">' + fixText() + "</p>"; }
 function waitFix() {
   if (!ui.fixP || (ui.fix && ui.fix.state !== "wait")) return Promise.resolve(ui.fix && ui.fix.state === "ok" ? ui.fix : null);
   return Promise.race([ui.fixP, new Promise(function (r) { setTimeout(function () { r(null); }, 10000); })]);
@@ -296,7 +300,17 @@ function captureFields() {
     if (!i.id || i.type === "file" || i.getAttribute("data-change")) return;
     f[i.id] = i.type === "checkbox" ? (i.checked ? "1" : "") : i.value;
   });
-  ui.draft.f = f;
+  ui.draft.f = Object.assign({}, ui.draft.f, f);
+}
+/* Has the person entered anything on this form that would be lost by leaving? */
+function isDirty() {
+  if (!isForm()) return false;
+  if (ui.draft.photo || (ui.screen === "collect" && ui.draft.crop)) return true;
+  return Array.prototype.some.call(document.querySelectorAll("main input:not([type=file]), main select"), function (i) {
+    if (i.id === "c-source") return false;
+    if (i.tagName === "SELECT") return i.selectedIndex > 0;
+    return i.type === "checkbox" ? i.checked : i.value !== i.defaultValue;
+  });
 }
 function saveDraft() {
   if (!isForm()) return;
@@ -316,14 +330,22 @@ function applyFields() {
 function cropDot(c) { return '<span class="dot" style="background:' + c.c + '"></span>'; }
 function qtyChips(q) { return '<div class="chips">' + CROPS.filter(function (c) { return q[c.id] > 0; }).map(function (c) { return '<span class="chip">' + cropDot(c) + esc(c.name) + " " + q[c.id] + " kg</span>"; }).join("") + "</div>"; }
 function statusPill(s) { return '<span class="pill ' + (s === "delivered" ? "good" : s === "loaded" ? "warn" : "") + '">' + (s === "loaded" ? "On the way" : s === "delivered" ? "Delivered" : "To do") + "</span>"; }
-function errLine() { return ui.err ? '<p class="err" role="alert">' + esc(ui.err) + "</p>" : ""; }
+function errLine() { return ui.err ? '<p class="err" id="err" role="alert">' + esc(ui.err) + "</p>" : ""; }
+/* Show what went wrong next to the field it is about, and take the person there. */
+function fail(msg, id) { ui.err = msg; ui.errAt = id || ""; render(); var f = id && document.getElementById(id); if (!f) return; var t = f.matches("input,select,textarea") ? f : f.querySelector("button"); if (t) t.focus({ preventScroll: true }); f.scrollIntoView({ block: "center" }); }
+function placeErr() {
+  var p = document.getElementById("err"), f = ui.err && ui.errAt && document.getElementById(ui.errAt); if (!p || !f) return;
+  (f.closest(".pinrow,.consent") || f).insertAdjacentElement("afterend", p);
+  f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "err");
+}
+function clearErr() { ui.err = ""; ui.errAt = ""; var p = document.getElementById("err"); if (p) p.remove(); document.querySelectorAll("[aria-invalid]").forEach(function (f) { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); }); }
 function backBtn(act) { return '<div class="backrow"><button class="btn ghost" data-act="' + (act || "home") + '">‹ Back</button></div>'; }
 function idLine(id) { return '<span class="idl">' + esc(id) + "</span>"; }
 function photoField(id, label) {
-  var p = ui.draft.photo, h = '<label>' + esc(label) + '</label><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1" class="hiddenfile" tabindex="-1" aria-hidden="true">';
+  var p = ui.draft.photo, h = '<p class="lbl" id="' + id + '-l">' + esc(label) + '</p><input type="file" id="' + id + '" accept="image/*" capture="environment" data-photo="1" class="hiddenfile" tabindex="-1" aria-hidden="true">';
   if (ui.photoBusy) h += '<div class="photobox" role="status"><b>Preparing photo…</b></div>';
   else if (photoKind(p) === "data") h += '<div class="photobox ok"><img class="thumb" alt="Photo attached" src="' + p + '"><div class="grow"><b><span class="dotok"></span>Photo attached</b><p class="small">Saved with this record. It uploads when the record syncs.</p><div class="btnrow"><button class="btn" data-act="takephoto" data-id="' + id + '">Retake</button><button class="btn" data-act="rmphoto">Remove</button></div></div></div>';
-  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '"><span class="cam" aria-hidden="true"></span><span class="bl2">Take photo</span></button>';
+  else h += '<button class="btn big photo" data-act="takephoto" data-id="' + id + '" aria-describedby="' + id + '-l"><span class="cam" aria-hidden="true"></span><span class="bl2">Take photo</span></button>';
   if (ui.photoErr) h += '<p class="err" role="alert">' + esc(ui.photoErr) + "</p>";
   return h;
 }
@@ -344,7 +366,7 @@ function sourceRows(d, masked, onlyCrop) {
     });
     h += "</div>";
   });
-  return h || '<p class="small">No lots recorded for this selection.</p>';
+  return h || '<p class="small">No collections recorded for this selection.</p>';
 }
 function whoLine(d, a) {
   var dl = d.deliveredBy || (d.status === "delivered" ? d.by : "");
@@ -355,7 +377,7 @@ function whoLine(d, a) {
 }
 function noteText(d) {
   // Shared outside the app: source codes and counties only, no farmer names.
-  var k = kit(d.kitchenId), t = "LISHATRACE DELIVERY NOTE\n" + k.name + ", " + d.date + "\nNote " + d.id + (d.receiver ? "\nReceived by " + d.receiver + " at " + d.recvTime : "") + "\n";
+  var k = kit(d.kitchenId), t = "LISHATRACE DELIVERY NOTE\n" + k.name + ", " + nice(d.date) + " " + String(d.date).slice(0, 4) + "\nNote " + d.id + (d.receiver ? "\nReceived by " + d.receiver + ", " + niceTime(d.recvTime) : "") + "\n";
   var m = linesByCrop(d);
   CROPS.forEach(function (c) {
     if (!m[c.id]) return; var L = loadedKg(d, c.id), A = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : L;
@@ -404,24 +426,25 @@ function doneBanner() {
 
 /* ---------------- login ---------------- */
 function vLogin() {
-  var h = '<div class="login"><img class="logo" src="logo.svg" alt="" width="64" height="64"><h1>Lishatrace</h1><p class="lead">Every school meal, traced from farm to&nbsp;child.</p>';
+  var h = '<main class="login"><img class="logo" src="logo.svg" alt="" width="64" height="64"><h1>Lishatrace</h1><p class="lead">Every school meal, traced from farm to&nbsp;child.</p>';
   if (!CFG.API_URL) h += '<div class="note">This copy of the app is not connected to its data sheet yet. Ask the supplier admin.</div>';
   h += '<div class="card"><label for="l-name">Your name</label><input id="l-name" autocomplete="username" autocapitalize="words" value="' + esc(ui.lastName || "") + '">';
   h += '<label for="l-pin">PIN</label><div class="pinrow"><input id="l-pin" type="' + (ui.showPin ? "text" : "password") + '" inputmode="numeric" autocomplete="current-password" maxlength="8"><button type="button" class="btn ghost" data-act="togglepin" aria-pressed="' + (ui.showPin ? "true" : "false") + '">' + (ui.showPin ? "Hide" : "Show") + "</button></div>";
   h += errLine();
-  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : '<span class="bl2">Log in</span>') + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></div>';
+  h += '<div class="actions"><button class="btn primary big" data-act="login"' + (ui.busy ? " disabled" : "") + ">" + (ui.busy ? "Logging in…" : '<span class="bl2">Log in</span>') + '</button></div></div><p class="small center">The first login needs signal. After that, the app works without it.</p><p class="small center">Forgot your PIN? Ask your supplier admin. Kitchen staff: ask your F4E kitchen lead.</p></main>';
   return h;
 }
 function vRelogin() {
-  return (pending().length ? '<div class="card warnbox" role="alert"><b>Log in again to send your records</b><p class="small">' + plural(pending().length, "record is", "records are") + ' safe on this phone and will be sent once you log in.</p>' : '<div class="card warnbox" role="alert"><b>Please log in again</b><p class="small">The app was updated. Enter your PIN once to carry on.</p>') + '<label for="r-pin">PIN for ' + esc(me().name) + '</label><input id="r-pin" type="password" inputmode="numeric" maxlength="8">' + (ui.reErr ? '<p class="err" role="alert">' + esc(ui.reErr) + "</p>" : "") + '<div class="actions"><button class="btn primary" data-act="relogin">Log in and send</button></div></div>';
+  return (pending().length ? '<div class="card warnbox"><b>Log in again to send your records</b><p class="small">' + plural(pending().length, "record is", "records are") + ' safe on this phone and will be sent once you log in.</p>' : '<div class="card warnbox"><b>Please log in again</b><p class="small">The app was updated. Enter your PIN once to carry on.</p>') + '<label for="r-pin">PIN for ' + esc(me().name) + '</label><div class="pinrow"><input id="r-pin" type="' + (ui.showPin ? "text" : "password") + '" inputmode="numeric" autocomplete="current-password" maxlength="8"' + (ui.reErr ? ' aria-invalid="true" aria-describedby="r-err"' : "") + '><button type="button" class="btn ghost" data-act="togglepin" aria-pressed="' + (ui.showPin ? "true" : "false") + '">' + (ui.showPin ? "Hide" : "Show") + "</button></div>" + (ui.reErr ? '<p class="err" id="r-err" role="alert">' + esc(ui.reErr) + "</p>" : "") + '<div class="actions"><button class="btn primary" data-act="relogin">Log in and send</button></div></div>';
 }
 
 /* ---------------- staff and broker screens ---------------- */
 function vStaffHome() {
-  var h = '<div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span><span class="bl2">Collect at farm or market</span></button></div>';
+  var h = '<h1 class="vh">My work</h1><div class="hero"><button class="btn primary big" data-act="collect"><span class="plus" aria-hidden="true">+</span><span class="bl2">Collect at farm or market</span></button></div>';
   var mine = S.data.assignments.filter(function (a) { return a.assignee === me().id && a.status !== "delivered"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   h += "<h2>My deliveries</h2>";
-  if (!mine.length) h += '<div class="empty">No kitchens assigned to you right now. New assignments appear here.</div>';
+  if (!mine.length && !S.lastSync) h += '<div class="empty">Your deliveries are not on this phone yet. They appear once there is signal.</div>';
+  else if (!mine.length) h += '<div class="empty">No kitchens assigned to you right now. New assignments appear here.</div>';
   mine.forEach(function (a) {
     var k = kit(a.kitchenId), loaded = a.status === "loaded" && a.deliveryId;
     h += '<div class="card"><div class="row"><div class="grow"><b class="big">' + esc(k.name) + '</b><div class="small">' + nice(a.date) + (a.date === today() ? " · today" : "") + (k.ward ? " · " + esc(k.ward) : "") + "</div></div>" + statusPill(a.status) + "</div>" + qtyChips(qtyOf(a)) +
@@ -448,11 +471,11 @@ function sourceOptions(sel) {
 function vCollect() {
   var d = ui.draft, h = backBtn("home") + doneBanner() + '<h1 class="title">Collect</h1>';
   h += '<label for="c-source">Farm or market</label><select id="c-source">' + sourceOptions(d.source) + '</select><button class="linkbtn" data-act="newsource">+ New farm or market</button>';
-  h += '<label>What did you collect?</label><div class="tiles">' + CROPS.map(function (c) { return '<button class="tile" data-act="pickcrop" data-id="' + c.id + '" aria-pressed="' + (d.crop === c.id) + '">' + cropDot(c) + "<b>" + esc(c.name) + "</b></button>"; }).join("") + "</div>";
+  h += '<p class="lbl" id="crop-l">What did you collect?</p><div class="tiles" id="c-crop" role="group" aria-labelledby="crop-l">' + CROPS.map(function (c) { return '<button class="tile" data-act="pickcrop" data-id="' + c.id + '" aria-pressed="' + (d.crop === c.id) + '">' + cropDot(c) + "<b>" + esc(c.name) + "</b></button>"; }).join("") + "</div>";
   h += '<label for="c-kg">Kilos</label><input id="c-kg" class="kgin" type="number" inputmode="decimal" min="0.1" step="any" placeholder="0">';
   h += '<p class="small">At a market without a scale, estimate. The kitchen weight is the final figure.</p>';
   h += photoField("c-photo", "Photo of the produce") + gpsLine() + errLine();
-  return h + saveButtons("savelot", "Save");
+  return h + saveButtons("savelot", "Save collection");
 }
 function vNewSource() {
   var h = backBtn("collect") + '<h1 class="title">New farm or market</h1>';
@@ -469,12 +492,12 @@ function vNewSource() {
 function vLoad() {
   var a = by(S.data.assignments, ui.draft.asg); if (!a) return backBtn("home") + '<div class="empty">This delivery is no longer assigned to you.</div>';
   var k = kit(a.kitchenId), any = false, q = qtyOf(a);
-  var h = backBtn("home") + '<h1 class="title">Load for ' + esc(k.name) + '</h1><p class="small">' + nice(a.date) + ". Check the kilos going on this truck from each lot.</p>";
+  var h = backBtn("home") + '<h1 class="title">Load for ' + esc(k.name) + '</h1><p class="small">' + nice(a.date) + ". Check the kilos going on this truck from each farm or market.</p>";
   CROPS.forEach(function (c) {
     var need = q[c.id] || 0; if (!need) return;
     var lots = S.data.lots.filter(function (l) { return l.crop === c.id && lotLeft(l) > 0; }).sort(function (x, y) { return (x.by === me().id ? 0 : 1) - (y.by === me().id ? 0 : 1) || (x.time < y.time ? -1 : 1); });
     h += '<div class="card"><div class="row"><b>' + cropDot(c) + esc(c.name) + '</b><span class="pill">Ordered ' + need + " kg</span></div>";
-    if (!lots.length) h += '<p class="small">No lots collected yet for this item.</p>';
+    if (!lots.length) h += '<p class="small">Nothing collected yet for this item.</p>';
     var left = need;
     lots.forEach(function (l) {
       if (isRecalled(l)) { h += '<p class="small flag">' + esc(src(l.sourceId).name) + ": under recall, cannot be loaded.</p>"; return; }
@@ -494,11 +517,11 @@ function vDeliver() {
     var L = loadedKg(d, c.id); if (!L) return; any = true;
     h += '<div class="card"><div class="row"><b>' + cropDot(c) + esc(c.name) + '</b><span class="pill">Loaded ' + L + ' kg</span></div><label for="dv-' + c.id + '">Kilos accepted</label><input id="dv-' + c.id + '" type="number" inputmode="decimal" min="0" step="any" value="' + L + '"><label for="dr-' + c.id + '">If any was rejected, why?</label><select id="dr-' + c.id + '"><option value="">Nothing rejected</option>' + REASONS.map(function (r) { return "<option>" + r + "</option>"; }).join("") + "</select></div>";
   });
-  if (!any) return h + '<div class="empty">The loaded lots are not on this phone yet. Connect to signal, then open this delivery again.</div>';
+  if (!any) return h + '<div class="empty">The truck load is not on this phone yet. Connect to signal, then open this delivery again.</div>';
   h += '<label for="d-recv">Received by (F4E kitchen staff)</label><input id="d-recv" autocomplete="off" autocapitalize="words" value="' + esc(S.prefs.receivers[d.kitchenId] || "") + '">';
   return h + photoField("d-photo", "Photo of the produce at the kitchen, or the signed note") + gpsLine() + errLine() + saveButtons("savedeliver", "Review delivery");
 }
-function vNote() { var d = by(S.data.deliveries, ui.noteId); return backBtn(ui.noteBack || "home") + doneBanner() + (d ? noteCard(d, false) : '<div class="empty">Note not found.</div>'); }
+function vNote() { var d = by(S.data.deliveries, ui.noteId); return backBtn(ui.noteBack || "home") + doneBanner() + '<h1 class="title">Delivery note</h1>' + (d ? noteCard(d, false) : '<div class="empty">Note not found.</div>'); }
 
 /* ---------------- supplier admin ---------------- */
 function kpiTiles(o, full) {
@@ -524,13 +547,13 @@ function affected(r) {
 }
 function vRecall() {
   var rd = ui.rdraft;
-  var h = '<h1 class="title">Recall</h1><div class="card"><b>Start a recall</b><p class="small">A recalled farm or lot can no longer be loaded on any truck.</p><label for="r-scope">Recall</label><select id="r-scope" data-change="rscope"><option value="source"' + (rd.scope === "source" ? " selected" : "") + '>Everything from one farm or trader</option><option value="lot"' + (rd.scope === "lot" ? " selected" : "") + '>One lot</option></select><label for="r-ref">' + (rd.scope === "source" ? "Farm or trader" : "Lot") + '</label><select id="r-ref">';
+  var h = '<h1 class="title">Recall</h1><div class="card"><b>Start a recall</b><p class="small">A recalled farm or collection can no longer be loaded on any truck.</p><label for="r-scope">Recall</label><select id="r-scope" data-change="rscope"><option value="source"' + (rd.scope === "source" ? " selected" : "") + '>Everything from one farm or trader</option><option value="lot"' + (rd.scope === "lot" ? " selected" : "") + '>One collection</option></select><label for="r-ref">' + (rd.scope === "source" ? "Farm or trader" : "Collection") + '</label><select id="r-ref">';
   if (rd.scope === "source") h += S.data.sources.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + "</option>"; }).join("");
   else h += S.data.lots.slice().sort(function (a, b) { return a.time < b.time ? 1 : -1; }).slice(0, 80).map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(crop(l.crop).name) + " · " + esc(src(l.sourceId).name) + " · " + nice(l.date) + "</option>"; }).join("");
   h += '</select><label for="r-why">Reason</label><input id="r-why" placeholder="e.g. Suspected spray residue reported by kitchen" autocomplete="off">' + errLine() + '<div class="actions"><button class="btn primary" data-act="saverecall">Open recall</button></div></div><h2>Recall log</h2>';
   if (!S.data.recalls.length) h += '<div class="empty">No recalls recorded.</div>';
   S.data.recalls.forEach(function (r) {
-    var aff = affected(r), name = r.scope === "source" ? src(r.ref).name : "Lot " + r.ref;
+    var aff = affected(r), name = r.scope === "source" ? src(r.ref).name : "Collection " + r.ref;
     h += '<div class="card"><div class="row"><div class="grow"><b>' + esc(name) + '</b><div class="small">Opened ' + niceTime(r.openedAt) + " · " + esc(r.reason) + '</div></div><span class="pill ' + (r.status === "Closed" ? "good" : "crit") + '">' + esc(r.status) + "</span></div>";
     h += '<div class="small"><b>' + plural(aff.length, "delivery", "deliveries") + " affected</b></div>" + (aff.length ? '<div class="group">' + aff.map(function (x) { return '<div class="item"><div class="grow">' + esc(kit(x.d.kitchenId).name) + '<div class="small">' + nice(x.d.date) + '</div></div><div class="kgv">' + kg(x.kg) + "</div></div>"; }).join("") + "</div>" : "");
     if ((r.actions || []).length) h += '<div class="small">' + r.actions.map(function (a) { return niceTime(a.t) + " · " + esc(a.what); }).join("<br>") + "</div>";
@@ -567,6 +590,7 @@ function impactData(vid) {
   o.nFarms = Object.keys(o.farms).length; o.nGroups = Object.keys(o.groups).length; o.nMarkets = Object.keys(o.markets).length; o.nKitchens = Object.keys(o.kitchens).length;
   return o;
 }
+function dataDate() { return S.lastSync ? " Data as of " + niceTime(S.lastSync) + "." : ""; }
 function n0(x) { return Math.round(x).toLocaleString("en-KE"); }
 function weekChart(w) {
   var max = Math.max.apply(null, w.concat([1])), bw = 30, gap = 10, H = 110, x0 = 6, lab = [];
@@ -596,7 +620,7 @@ function vImpact(o0, masked) {
   h += '<div class="card"><b>Kilos delivered each week</b><p class="small">Last 8 weeks, accepted by kitchens</p>' + weekChart(o.weeks) + "</div>";
   h += '<div class="card"><b>Where the food was grown</b>' + bars(o.county) + '</div><div class="card"><b>What children ate</b>' + bars(o.crop, function (k) { return crop(k).name; }) + "</div>";
   h += '<div class="actions noprint"><button class="btn primary big" data-act="shareimpact">Share this story</button><button class="btn" data-act="printimpact">Print or save as PDF</button></div>';
-  h += '<p class="small">Totals only: no farmer names, phone numbers or locations. Pupils are the population of the kitchens actually supplied in this period. Where a kitchen checked a delivery, its own count is used.</p>';
+  h += '<p class="small">Totals only: no farmer names, phone numbers or locations. Pupils are the population of the kitchens actually supplied in this period. Where a kitchen checked a delivery, its own count is used.' + dataDate() + "</p>";
   return h;
 }
 function vAssign() {
@@ -699,7 +723,7 @@ function vm(vid) {
 function p100(x) { return x == null ? "n/a" : Math.round(100 * x) + "%"; }
 function grade(x) { return x == null ? ["mute", "No data yet"] : x >= 0.9 ? ["good", "On track"] : x >= 0.7 ? ["warn", "Watch"] : ["crit", "Act now"]; }
 function goalPill(label, x) { var g = grade(x); return '<span class="pill ' + (g[0] === "mute" ? "" : g[0]) + '">' + label + " " + (x == null ? "–" : p100(x)) + "</span>"; }
-function segBar(items, cur, act) { return '<div class="seg" role="group">' + items.map(function (i) { return '<button data-act="' + act + '" data-id="' + esc(i[0]) + '" aria-pressed="' + (cur === i[0] ? "true" : "false") + '">' + esc(i[1]) + "</button>"; }).join("") + "</div>"; }
+function segBar(items, cur, act) { return '<div class="seg" role="group" aria-label="' + (act === "fp" ? "Period" : "Vendor") + '">' + items.map(function (i) { return '<button data-act="' + act + '" data-id="' + esc(i[0]) + '" aria-pressed="' + (cur === i[0] ? "true" : "false") + '">' + esc(i[1]) + "</button>"; }).join("") + "</div>"; }
 function periodBar() { return segBar([["7", "7 days"], ["30", "30 days"], ["all", "All"]], ui.fp, "fp"); }
 function vendorBar() { var vs = vendorsLive(); if (vs.length < 2) return ""; return segBar([[""].concat(["All vendors"])].concat(vs.map(function (v) { return [v.id, v.name]; })), ui.fv, "fv"); }
 function goalCard(title, x, lines) { var g = grade(x); return '<div class="goal"><div class="small">' + title + '</div><b>' + (x == null ? "–" : p100(x)) + '</b><span class="pill ' + (g[0] === "mute" ? "" : g[0]) + '">' + g[1] + '</span><div class="small">' + lines + "</div></div>"; }
@@ -716,7 +740,7 @@ function vF4E() {
     if (all.diffs.length) att.push([plural(all.diffs.length, "kitchen difference", "kitchen differences") + " reported", "deliveries"]);
     if (all.recalls) att.push([plural(all.recalls, "recall", "recalls") + " open", "trace"]);
     h += "<h2>Needs attention</h2>" + (att.length ? '<div class="group">' + att.map(function (t) { return '<button class="item tap" data-act="gotab" data-id="' + t[1] + '"><div class="grow">' + t[0] + '</div><span class="chev" aria-hidden="true">›</span></button>'; }).join("") + "</div>" : '<div class="empty">Nothing needs attention.</div>');
-    h += '<p class="small">Each goal shows its weaker number. Deliveries: on time and kilos filled against the order, using the kitchen\'s own count where it has confirmed. Traceability: kilos traced to a registered farm, group or market, and lots with both GPS and a photo.</p>';
+    h += '<p class="small">Each goal shows its weaker number. Deliveries: on time and kilos filled against the order, using the kitchen\'s own count where it has confirmed. Traceability: kilos traced to a registered farm, group or market, and collections with both GPS and a photo.' + dataDate() + "</p>";
   }
   if (ui.ftab === "deliveries") {
     h += '<h1 class="title">Deliveries</h1>' + vendorBar() + periodBar();
@@ -735,10 +759,10 @@ function vF4E() {
   }
   if (ui.ftab === "trace") {
     h += '<h1 class="title">Traceability</h1>' + vendorBar() + periodBar();
-    h += '<div class="kpis"><div class="kpi"><b>' + kg(all.loaded) + '</b><span>Delivered</span></div><div class="kpi"><b>' + p100(all.traced) + '</b><span>Traced to a registered source</span></div><div class="kpi"><b>' + pct(all.farm, all.loaded) + '</b><span>From farms or farmer groups</span></div><div class="kpi"><b>' + p100(all.evidence) + "</b><span>Lots with GPS and photo</span></div></div>";
+    h += '<div class="kpis"><div class="kpi"><b>' + kg(all.loaded) + '</b><span>Delivered</span></div><div class="kpi"><b>' + p100(all.traced) + '</b><span>Traced to a registered source</span></div><div class="kpi"><b>' + pct(all.farm, all.loaded) + '</b><span>From farms or farmer groups</span></div><div class="kpi"><b>' + p100(all.evidence) + "</b><span>Collections with GPS and photo</span></div></div>";
     if (!ui.fv && vs.length > 1) h += '<h2>By vendor</h2><div class="group">' + vs.map(function (v) { var m = vm(v.id); return '<div class="item"><div class="grow"><b>' + esc(v.name) + '</b><div class="small">' + kg(m.loaded) + " · traced " + p100(m.traced) + " · photo and GPS " + p100(m.evidence) + (m.recalls ? " · " + plural(m.recalls, "open recall", "open recalls") : "") + "</div></div>" + goalPill("", m.tScore) + "</div>"; }).join("") + "</div>";
     var open = S.data.recalls.filter(function (r) { return r.status !== "Closed" && (!ui.fv || !r.vendorId || r.vendorId === ui.fv); });
-    if (open.length) { h += "<h2>Open recalls</h2>"; open.forEach(function (r) { var aff = affected(r), last = (r.actions || []).slice(-1)[0]; h += '<div class="card"><b>' + esc(vendorName(r.vendorId)) + ": " + (r.scope === "lot" ? "one lot" : "source " + esc(r.ref)) + '</b><p class="small">Opened ' + niceTime(r.openedAt) + " · " + plural(aff.length, "delivery", "deliveries") + " affected · last step: " + esc(last ? last.what : "none yet") + "</p></div>"; }); }
+    if (open.length) { h += "<h2>Open recalls</h2>"; open.forEach(function (r) { var aff = affected(r), last = (r.actions || []).slice(-1)[0]; h += '<div class="card"><b>' + esc(vendorName(r.vendorId)) + ": " + (r.scope === "lot" ? "one collection" : "source " + esc(r.ref)) + '</b><p class="small">Opened ' + niceTime(r.openedAt) + " · " + plural(aff.length, "delivery", "deliveries") + " affected · last step: " + esc(last ? last.what : "none yet") + "</p></div>"; }); }
     h += "<h2>Trace a delivery</h2>" + tracePicker(true);
   }
   if (ui.ftab === "impact") h += vImpact(null, true);
@@ -750,13 +774,14 @@ function vF4E() {
 var F4E_TABS = [["overview", "Overview", "summary"], ["deliveries", "Deliveries", "truck"], ["trace", "Traceability", "trace"], ["impact", "Impact", "impact"]];
 
 /* ---------------- settings ---------------- */
+var OPNAME = { source: "New farm or market", lot: "Collection", load: "Truck load", deliver: "Delivery", assign: "New assignment", reassign: "Reassignment", recall: "Recall", recallAction: "Recall step", kconfirm: "Kitchen check" };
 function vSettings() {
   var p = pending().length, r = refused();
   var h = (role() === "admin" ? backBtn("moreback") : backBtn("closeset")) + '<h1 class="title">Settings</h1><div class="group"><div class="item"><div class="grow"><b>' + esc(me().name) + '</b><div class="small">' + roleLabel(role()) + "</div></div></div>";
   h += '<div class="item"><div class="grow"><b>Sync</b><div class="small">Last synced ' + (S.lastSync ? niceTime(S.lastSync) : "never") + " · " + plural(p, "record", "records") + " waiting</div></div><button class=\"btn\" data-act=\"syncnow\">Sync now</button></div></div>";
   if (r.length) {
     h += '<h2>Records the server refused</h2><p class="small">These were not saved. Check them, then set them aside to clear this list. They stay on this phone.</p><div class="group">';
-    r.forEach(function (o) { var d = o.data || {}; h += '<div class="item"><div class="grow"><b>' + esc(o.type) + " " + esc(d.id || d.recallId || "") + '</b><div class="small flag">' + esc(o.error) + '</div><div class="small">' + niceTime(o.createdAt) + '</div></div><button class="btn" data-act="setaside" data-id="' + esc(o.opId) + '">Set aside</button></div>'; });
+    r.forEach(function (o) { var d = o.data || {}; h += '<div class="item"><div class="grow"><b>' + esc(OPNAME[o.type] || o.type) + " " + esc(d.id || d.recallId || "") + '</b><div class="small flag">' + esc(o.error) + '</div><div class="small">' + niceTime(o.createdAt) + '</div></div><button class="btn" data-act="setaside" data-id="' + esc(o.opId) + '">Set aside</button></div>'; });
     h += "</div>";
   }
   if (role() === "admin") h += '<div class="group"><label class="item tap switch"><div class="grow"><b>Assign suppliers preview</b><div class="small">Show it in the F4E preview, for pitching</div></div><input type="checkbox" id="s-pitch" data-change="pitch"' + (ui.pitch ? " checked" : "") + "></label></div>";
@@ -793,71 +818,149 @@ function statusPillTop() {
   else { st = "All sent"; cls = "ok"; }
   return '<span id="syncpill" class="spill ' + cls + '" role="status">' + st + (r ? " · " + r + " refused" : "") + "</span>";
 }
-function topBar() {
-  return '<header class="top"><div class="brand"><b>Lishatrace</b>' + statusPillTop() + (role() === "admin" ? "" : '<button class="btn ghost iconbtn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>') + "</div>" + (S.syncErr ? '<p class="small mute">' + esc(S.syncErr) + "</p>" : "") + "</header>";
+function staleLine() {
+  var off = navigator.onLine === false; if (!off && !S.syncErr) return "";
+  return '<p class="small mute" id="stale">' + esc(off ? "" : S.syncErr + " ") + (S.lastSync ? "Showing data from " + niceTime(S.lastSync) + "." : "No data on this phone yet.") + "</p>";
 }
+function topBar() {
+  return '<header class="top"><div class="brand"><b>Lishatrace</b>' + statusPillTop() + (role() === "admin" ? "" : '<button class="btn ghost iconbtn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>') + "</div>" + staleLine() + "</header>";
+}
+function notLoaded() { return '<h1 class="title">' + (S.syncing ? "Loading your data…" : "Your data is not on this phone yet") + '</h1><div class="card"><p>' + (S.syncing ? "This can take a minute on a slow connection." : "Lishatrace needs signal once to fetch it. Check your signal or data bundle, then try again.") + '</p><div class="actions"><button class="btn primary" data-act="syncnow">Try again</button></div></div>'; }
 function render() {
   var app = document.getElementById("app");
-  if (!S.session) { app.innerHTML = vLogin(); document.body.className = ""; return; }
-  var body, bar = "";
-  if (ui.settings) body = vSettings();
-  else if (role() === "admin" && !isForm() && ui.screen !== "note") {
-    if (ui.asF4E) { body = '<div class="note">This is F4E\'s dashboard, showing only your data. F4E sees every vendor side by side. <button class="linkbtn" data-act="exitf4e">Back to my dashboard</button></div>' + vF4E(); var ft = F4E_TABS.slice(); if (ui.pitch) ft.push(["assign", "Suppliers", "assign"]); bar = tabbar(ft, ui.ftab, "ftab"); }
-    else {
-      body = ui.tab === "home" ? vAdminHome() : ui.tab === "assign" ? vAssign() : ui.tab === "trace" ? '<h1 class="title">Trace a delivery</h1>' + tracePicker(false) : ui.tab === "recall" ? vRecall() : vMore();
-      bar = tabbar([["home", "Today", "home"], ["assign", "Assign", "assign"], ["trace", "Trace", "trace"], ["recall", "Recall", "recall"], ["more", "More", "more"]], ui.tab, "tab");
-    }
-  }
-  else if (role() === "f4e" && !ui.settings) { body = vF4E(); bar = tabbar(F4E_TABS, ui.ftab, "ftab"); }
-  else if (role() === "kitchen") body = vKitchen();
-  else if (ui.screen === "collect") body = vCollect();
-  else if (ui.screen === "newsource") body = vNewSource();
-  else if (ui.screen === "load") body = vLoad();
-  else if (ui.screen === "deliver") body = vDeliver();
-  else if (ui.screen === "note") body = vNote();
-  else body = doneBanner() + vStaffHome();
-  if (S.needLogin && !ui.settings) body = vRelogin() + body;
   var keep = {}; app.querySelectorAll("input:not([type=file]),select,textarea").forEach(function (i) { if (i.id && !i.getAttribute("data-change")) keep[i.id] = i.type === "checkbox" ? i.checked : i.value; });
-  var focus = document.activeElement && document.activeElement.id;
-  app.innerHTML = topBar() + '<main class="main">' + body + "</main>" + bar + vSheet();
-  document.body.className = bar ? "hasbar" : "";
-  if (isForm()) applyFields();
+  var ae = document.activeElement, inApp = ae && app.contains(ae), focus = inApp && ae.id, fAct = inApp && ae.getAttribute("data-act"), fId = inApp && ae.getAttribute("data-id");
+  var body, bar = "";
+  if (!S.session) { app.innerHTML = vLogin(); document.body.className = ""; document.title = "Log in · Lishatrace"; }
+  else {
+    if (ui.settings) body = vSettings();
+    else if (role() !== "staff" && role() !== "broker" && !S.lastSync) body = notLoaded();
+    else if (role() === "admin" && !isForm() && ui.screen !== "note") {
+      if (ui.asF4E) { body = '<div class="note">This is F4E\'s dashboard, showing only your data. F4E sees every vendor side by side. <button class="linkbtn" data-act="exitf4e">Back to my dashboard</button></div>' + vF4E(); var ft = F4E_TABS.slice(); if (ui.pitch) ft.push(["assign", "Suppliers", "assign"]); bar = tabbar(ft, ui.ftab, "ftab"); }
+      else {
+        body = ui.tab === "home" ? vAdminHome() : ui.tab === "assign" ? vAssign() : ui.tab === "trace" ? '<h1 class="title">Trace a delivery</h1>' + tracePicker(false) : ui.tab === "recall" ? vRecall() : vMore();
+        bar = tabbar([["home", "Today", "home"], ["assign", "Assign", "assign"], ["trace", "Trace", "trace"], ["recall", "Recall", "recall"], ["more", "More", "more"]], ui.tab, "tab");
+      }
+    }
+    else if (role() === "f4e") { body = vF4E(); bar = tabbar(F4E_TABS, ui.ftab, "ftab"); }
+    else if (role() === "kitchen") body = vKitchen();
+    else if (ui.screen === "collect") body = vCollect();
+    else if (ui.screen === "newsource") body = vNewSource();
+    else if (ui.screen === "load") body = vLoad();
+    else if (ui.screen === "deliver") body = vDeliver();
+    else if (ui.screen === "note") body = vNote();
+    else body = doneBanner() + vStaffHome();
+    if (S.needLogin && !ui.settings) body = vRelogin() + body;
+    app.innerHTML = topBar() + '<main class="main">' + body + "</main>" + bar + vSheet();
+    document.body.className = (bar ? "hasbar" : "") + (ui.sheet ? " locked" : "");
+    if (ui.sheet) app.querySelectorAll(".top,.main,.tabbar").forEach(function (n) { n.inert = true; });
+    if (isForm()) applyFields();
+    var t = app.querySelector("main h1"); document.title = (t ? t.textContent + " · " : "") + "Lishatrace";
+  }
   Object.keys(keep).forEach(function (k) { var n = document.getElementById(k); if (!n) return; if (n.type === "checkbox") n.checked = keep[k]; else n.value = keep[k]; });
-  if (focus) { var f = document.getElementById(focus); if (f && f.focus) f.focus({ preventScroll: true }); }
+  placeErr();
+  app.querySelectorAll(".seg").forEach(function (g) { var on = g.querySelector("[aria-pressed=true]"); if (on && on.offsetLeft + on.offsetWidth > g.clientWidth) g.scrollLeft = on.offsetLeft - 16; });
+  var f = focus ? document.getElementById(focus) : fAct ? app.querySelector('[data-act="' + fAct + '"]' + (fId ? '[data-id="' + fId + '"]' : "")) : null;
+  if (f && !ui.sheet) f.focus({ preventScroll: true });
 }
 /* Status changes while someone is typing only touch the status pill. */
 function softRender() {
   if (!S.session) return;
-  if (isForm() || ui.settings || ui.sheet) { var p = document.getElementById("syncpill"); if (p) p.outerHTML = statusPillTop(); return; }
   var a = document.activeElement;
-  if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { var p2 = document.getElementById("syncpill"); if (p2) p2.outerHTML = statusPillTop(); return; }
+  if (acting || isForm() || ui.sheet || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) {
+    var p = document.getElementById("syncpill"), top = document.querySelector(".top"), st = document.getElementById("stale"); if (p) p.outerHTML = statusPillTop();
+    if (st) st.remove(); if (top) top.insertAdjacentHTML("beforeend", staleLine());
+    return;
+  }
   render();
 }
-function fresh() { document.getElementById("app").innerHTML = ""; render(); window.scrollTo(0, 0); }
+var acting = false;
+function say(msg) { var n = document.getElementById("say"); if (n) { n.textContent = ""; setTimeout(function () { n.textContent = msg; }, 60); } }
+/* A new screen: start at the top, move focus to its heading, and give it its own address. */
+function fresh() {
+  document.getElementById("app").innerHTML = ""; render(); window.scrollTo(0, 0); syncUrl();
+  var t = document.querySelector("main h1"); if (t && S.session) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
+  if (ui.done) say(ui.done.title);
+}
+
+/* ---------------- addresses and the phone's Back button ----------------
+   Tabs replace each other; screens opened from a tab sit one step deeper, so Back returns to where you were. */
+var upTo = null;
+function routeOf() {
+  if (!S.session) return "#/";
+  if (ui.settings) return "#/settings";
+  if (isForm()) return "#/" + ui.screen + (ui.screen === "load" ? "/" + ui.draft.asg : ui.screen === "deliver" ? "/" + ui.draft.dn : "");
+  if (ui.screen === "note") return "#/note/" + ui.noteId;
+  if (role() === "f4e") return "#/f4e/" + ui.ftab;
+  if (role() === "admin") return ui.asF4E ? "#/f4e/" + ui.ftab : "#/" + ui.tab + (ui.tab === "more" && ui.more ? "/" + ui.more : "");
+  return "#/home";
+}
+function curDepth() { return (history.state && history.state.d) || 0; }
+function depthOf() {
+  if (!S.session) return 0;
+  var base = role() === "admin" ? (ui.asF4E ? 2 : ui.tab === "home" ? 0 : ui.tab === "more" && ui.more ? 2 : 1) : role() === "f4e" ? (ui.ftab === "overview" ? 0 : 1) : 0;
+  if (ui.settings || isForm() || ui.screen === "note") return base + (ui.screen === "newsource" && !ui.settings ? 2 : 1);
+  return base;
+}
+function syncUrl() {
+  var r = routeOf(), d = curDepth(), nd = depthOf();
+  if (upTo) { upTo = { r: r, d: nd }; return; }
+  if (r === location.hash && nd === d) return;
+  if (nd > d) history.pushState({ d: d + 1 }, "", r);
+  else if (nd === d) history.replaceState({ d: nd }, "", r);
+  else { upTo = { r: r, d: nd }; history.go(nd - d); }
+}
+function openRoute(hash) {
+  var p = String(hash || "").replace(/^#\/?/, "").split("/"), a = p[0], id = decodeURIComponent(p[1] || ""), adm = role() === "admin";
+  var field = adm || role() === "staff" || role() === "broker";
+  ui.settings = false; ui.err = ""; ui.sheet = null; ui.done = null; ui.asF4E = false;
+  if (a === "settings") { ui.settings = true; return; }
+  if (field && a === "collect") { if (ui.screen !== "newsource") ui.draft = {}; ui.screen = "collect"; return startFix(); }
+  if (field && a === "newsource") { ui.screen = "newsource"; return startFix(); }
+  if (field && a === "load" && by(S.data.assignments, id)) { if (ui.draft.asg !== id) ui.draft = { asg: id }; ui.screen = "load"; return; }
+  if (field && a === "deliver" && by(S.data.deliveries, id)) { if (ui.draft.dn !== id) ui.draft = { dn: id }; ui.screen = "deliver"; return startFix(); }
+  if (field && a === "note" && by(S.data.deliveries, id)) { ui.noteId = id; ui.noteBack = adm ? "notebackadmin" : "home"; ui.screen = "note"; return; }
+  ui.screen = "home"; ui.draft = {}; clearDraft();
+  if (a === "f4e" && (adm || role() === "f4e")) { ui.asF4E = adm; if (adm) { ui.tab = "more"; ui.more = ""; } ui.ftab = F4E_TABS.some(function (t) { return t[0] === id; }) ? id : "overview"; return; }
+  if (adm) { ui.tab = ["home", "assign", "trace", "recall", "more"].indexOf(a) >= 0 ? a : "home"; ui.more = ui.tab === "more" && ["sources", "impact", "activity", "field"].indexOf(id) >= 0 ? id : ""; }
+}
+window.addEventListener("popstate", function (e) {
+  if (upTo) { var u = upTo; upTo = null; history.replaceState({ d: u.d }, "", u.r); return; }
+  if (!S.session) return;
+  if (acting || ui.sheet || (isDirty() && !(ui.screen === "newsource" && location.hash === "#/collect"))) {
+    history.pushState({ d: ((e.state && e.state.d) || 0) + 1 }, "", routeOf());
+    if (acting) return;
+    return ui.sheet ? A.closesheet() : askLeave();
+  }
+  if (ui.screen === "newsource") captureFields();
+  openRoute(location.hash); fresh();
+});
+function askLeave() { captureFields(); openSheet({ title: "Leave without saving?", html: "<p>What you entered on this screen will be lost.</p>", ok: "Discard and leave", cancel: "Keep editing", danger: true, run: "dohome" }); }
 function go(screen) {
   ui.screen = screen; ui.err = ""; ui.photoErr = ""; ui.settings = false;
   if (FORM_SCREENS.indexOf(screen) < 0) clearDraft();
   fresh();
 }
 function keepCollect() { if (document.getElementById("c-source")) { ui.draft.source = val("c-source"); } captureFields(); }
-function openSheet(s) { ui.sheet = s; render(); var b = document.querySelector(".sheet .btn.primary, .sheet .btn.danger"); if (b) b.focus(); }
+function openSheet(s) { ui.back = document.activeElement && [document.activeElement.getAttribute("data-act"), document.activeElement.getAttribute("data-id")]; ui.sheet = s; render(); var b = document.querySelector(s.danger ? ".sheet .btn[data-act=closesheet]" : ".sheet .btn.primary"); if (b) b.focus(); }
 
 /* ---------------- actions ---------------- */
 var A = {
   login: function () {
     var name = val("l-name"), pin = val("l-pin");
-    if (!name || !pin) { ui.err = "Enter your name and PIN."; return render(); }
+    if (!name) return fail("Enter your name.", "l-name");
+    if (!pin) return fail("Enter your PIN.", "l-pin");
     ui.err = ""; ui.busy = true; ui.lastName = name; kvSet("lastName", name).catch(function () {}); render();
-    api({ action: "login", name: name, pin: pin }).then(function (j) {
+    return api({ action: "login", name: name, pin: pin }).then(function (j) {
       S.session = { token: j.token, me: j.me }; S.needLogin = false;
       return kvSet("session", S.session).then(pullData);
     }).then(function () { ui.busy = false; ui.screen = "home"; ui.tab = "home"; fresh(); sync(); })
-      .catch(function (e) { ui.busy = false; ui.err = navigator.onLine === false ? "No signal. The first login needs a connection." : e.message; render(); });
+      .catch(function (e) { ui.busy = false; if (S.session) { fresh(); return sync(); } fail(navigator.onLine === false ? "No signal. The first login needs a connection." : e.message, "l-pin"); });
   },
   relogin: function () {
     var pin = val("r-pin"); if (!pin) { ui.reErr = "Enter your PIN."; return render(); }
     ui.reErr = "";
-    api({ action: "login", name: me().name, pin: pin }).then(function (j) {
+    return api({ action: "login", name: me().name, pin: pin }).then(function (j) {
       S.session.token = j.token; S.session.me = j.me; S.needLogin = false;
       return kvSet("session", S.session);
     }).then(function () { toast("Logged in. Sending your records…"); render(); sync(); })
@@ -866,17 +969,21 @@ var A = {
   logout: function () {
     var p = pending().length;
     if (p) { openSheet({ title: "Records not sent yet", html: '<p>' + plural(p, "record is", "records are") + " still on this phone. Connect to signal and let them send before you log out, or they will be lost.</p>", ok: "Log out anyway", danger: true, run: "dologout" }); return; }
+    if (navigator.onLine === false) { openSheet({ title: "Log out with no signal?", html: "<p>You will not be able to log in again until this phone has signal.</p>", ok: "Log out", danger: true, run: "dologout" }); return; }
     A.dologout();
   },
   dologout: function () {
-    Promise.all([kvDel("session"), kvDel("server"), kvDel("draft")].concat(S.outbox.map(function (o) { return obDel(o.opId); }))).then(function () { S.session = null; S.server = emptyData(); S.data = emptyData(); S.outbox = []; S.needLogin = false; ui.settings = false; ui.sheet = null; ui.done = null; ui.err = ""; ui.screen = "home"; ui.tab = "home"; ui.more = ""; ui.ftab = "overview"; ui.fv = ""; ui.kOpen = null; ui.asF4E = false; ui.trace = null; render(); });
+    return Promise.all([kvDel("session"), kvDel("server"), kvDel("draft"), kvDel("lastSync")].concat(S.outbox.map(function (o) { return obDel(o.opId); }))).then(function () { S.session = null; S.server = emptyData(); S.data = emptyData(); S.outbox = []; S.needLogin = false; ui.settings = false; ui.sheet = null; ui.done = null; ui.err = ""; ui.screen = "home"; ui.tab = "home"; ui.more = ""; ui.ftab = "overview"; ui.fv = ""; ui.kOpen = null; ui.asF4E = false; ui.trace = null; S.lastSync = ""; fresh(); });
   },
   setaside: function (id) {
     var o = S.outbox.filter(function (x) { return x.opId === id; })[0]; if (!o) return;
     kvGet("setaside").then(function (list) { list = list || []; list.push(o); return kvSet("setaside", list); }).then(function () { return obDel(id); }).then(function () { S.outbox = S.outbox.filter(function (x) { return x.opId !== id; }); rebuild(); render(); toast("Set aside"); });
   },
-  syncnow: function () { S.retryMs = 0; sync(); },
-  settings: function () { ui.settings = true; fresh(); },
+  syncnow: function () {
+    if (navigator.onLine === false) return toast("No signal. Your records are safe on this phone.");
+    S.retryMs = 0; return sync().then(function () { toast(S.needLogin ? "Log in again to send" : S.syncErr ? "Could not reach the server" : "All sent and up to date"); });
+  },
+  settings: function () { keepCollect(); saveDraft(); ui.settings = true; fresh(); },
   closeset: function () { ui.settings = false; fresh(); },
   tab: function (id) { ui.tab = id; ui.more = ""; ui.err = ""; ui.done = null; ui.screen = "home"; ui.settings = false; fresh(); },
   more: function (id) { if (id === "settings") { ui.settings = true; return fresh(); } if (id === "f4e") { ui.asF4E = true; ui.ftab = "overview"; return fresh(); } ui.more = id; fresh(); },
@@ -885,30 +992,31 @@ var A = {
   shareimpact: function () {
     var t = impactText(impactData(role() === "f4e" && ui.fv ? ui.fv : null));
     if (navigator.share) { navigator.share({ title: "Lishatrace impact", text: t }).catch(function () {}); return; }
-    try { navigator.clipboard.writeText(t).then(function () { toast("Copied. Paste it into an email or WhatsApp."); }); } catch (e) { toast(t); }
+    try { navigator.clipboard.writeText(t).then(function () { toast("Copied. Paste it into an email or WhatsApp."); }, function () { toast("This phone blocked copying. Use Print or save as PDF."); }); } catch (e) { toast(t); }
   },
   printimpact: function () { window.print(); },
   gotab: function (id) { ui.ftab = id; fresh(); },
   fvgo: function (id) { ui.fv = id; ui.ftab = "deliveries"; fresh(); },
-  togglepin: function () { var v = val("l-pin"), n = val("l-name"); ui.showPin = !ui.showPin; render(); var p = document.getElementById("l-pin"); if (p) { p.value = v; p.focus(); } var nm = document.getElementById("l-name"); if (nm && n) nm.value = n; },
-  kok: function (id) { var d = by(S.data.deliveries, id); if (!d) return; var acc = {}; CROPS.forEach(function (c) { if (d.crops && d.crops[c.id]) acc[c.id] = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); }); queue("kconfirm", { id: id, accepted: acc, note: "", differs: false, t: stamp() }).then(function () { ui.done = { title: "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); }); },
+  togglepin: function () { ui.showPin = !ui.showPin; render(); },
+  kok: function (id) { var d = by(S.data.deliveries, id); if (!d) return; var acc = {}; CROPS.forEach(function (c) { if (d.crops && d.crops[c.id]) acc[c.id] = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); }); return queue("kconfirm", { id: id, accepted: acc, note: "", differs: false, t: stamp() }).then(function () { ui.done = { title: "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); }); },
   kdiff: function (id) { ui.kOpen = id; ui.err = ""; render(); },
   kcancel: function () { ui.kOpen = null; ui.err = ""; render(); },
   ksend: function (id) {
-    var d = by(S.data.deliveries, id); if (!d) return; var acc = {}, differs = false, bad = "";
-    CROPS.forEach(function (c) { if (!(d.crops && d.crops[c.id])) return; var raw = val("kq-" + c.id); if (raw === "") { bad = "Enter the kilos you received of " + c.name + "."; return; } var v = num(raw); acc[c.id] = v; var ref = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); if (Math.abs(v - ref) > Math.max(0.5, ref * 0.02)) differs = true; });
+    var d = by(S.data.deliveries, id); if (!d) return; var acc = {}, differs = false, bad = "", at = "";
+    CROPS.forEach(function (c) { if (!(d.crops && d.crops[c.id])) return; var raw = val("kq-" + c.id); if (raw === "") { if (!bad) { bad = "Enter the kilos you received of " + c.name + "."; at = "kq-" + c.id; } return; } var v = num(raw); acc[c.id] = v; var ref = d.accepted && d.accepted[c.id] != null ? num(d.accepted[c.id]) : num(d.crops[c.id]); if (Math.abs(v - ref) > Math.max(0.5, ref * 0.02)) differs = true; });
     var note = val("k-note");
-    if (!bad && differs && !note) bad = "Add a short note about what was different.";
-    if (!bad && /[<>]/.test(note)) bad = "The note cannot contain < or >.";
-    if (bad) { ui.err = bad; return render(); }
-    queue("kconfirm", { id: id, accepted: acc, note: note, differs: differs, t: stamp() }).then(function () { ui.kOpen = null; ui.err = ""; ui.done = { title: differs ? "Difference sent to F4E and the supplier" : "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); });
+    if (!bad && differs && !note) { bad = "Add a short note about what was different."; at = "k-note"; }
+    if (!bad && /[<>]/.test(note)) { bad = "The note cannot contain < or >."; at = "k-note"; }
+    if (bad) return fail(bad, at);
+    return queue("kconfirm", { id: id, accepted: acc, note: note, differs: differs, t: stamp() }).then(function () { ui.kOpen = null; ui.err = ""; ui.done = { title: differs ? "Difference sent to F4E and the supplier" : "Thank you. Delivery confirmed", detail: vendorName(d.vendorId) + ", " + nice(d.date) }; fresh(); });
   },
   moreback: function () { ui.more = ""; ui.settings = false; ui.screen = "home"; fresh(); },
   ftab: function (id) { ui.ftab = id; fresh(); },
   exitf4e: function () { ui.asF4E = false; ui.tab = "more"; fresh(); },
   hidedone: function () { ui.done = null; render(); },
-  home: function () { ui.draft = {}; ui.done = null; go("home"); },
-  collect: function () { if (ui.screen !== "newsource") ui.draft = {}; ui.done = null; go("collect"); saveDraft(); startFix(); },
+  home: function () { if (isDirty()) return askLeave(); A.dohome(); },
+  dohome: function () { ui.sheet = null; ui.draft = {}; ui.done = null; go("home"); },
+  collect: function () { if (ui.screen === "newsource") captureFields(); else ui.draft = {}; ui.done = null; go("collect"); saveDraft(); startFix(); },
   newsource: function () { keepCollect(); saveDraft(); go("newsource"); if (!ui.fix || ui.fix.state !== "ok") startFix(); },
   pickcrop: function (id) { keepCollect(); ui.draft.crop = id; ui.done = null; saveDraft(); render(); var k = document.getElementById("c-kg"); if (k && !k.value) k.focus(); },
   retryfix: function () { startFix(); showFix(); },
@@ -916,24 +1024,23 @@ var A = {
   rmphoto: function () { keepCollect(); ui.draft.photo = ""; saveDraft(); render(); },
   savesource: function () {
     var name = val("n-name"), county = val("n-county"), ward = val("n-ward"), type = val("n-type");
-    if (!name || !county || !ward) { ui.err = "Enter the name, county and ward."; return render(); }
-    if (/[<>]/.test(name + ward + val("n-phone"))) { ui.err = "Names cannot contain < or >."; return render(); }
-    if (!document.getElementById("n-consent").checked) { ui.err = "Read the consent sentence to them and tick the box."; return render(); }
+    if (!name || !county || !ward) return !name ? fail("Enter the name.", "n-name") : !county ? fail("Choose the county.", "n-county") : fail("Enter the ward or market place.", "n-ward");
+    if (/[<>]/.test(name + ward + val("n-phone"))) return fail("Names cannot contain < or >.", /[<>]/.test(name) ? "n-name" : /[<>]/.test(ward) ? "n-ward" : "n-phone");
+    if (!document.getElementById("n-consent").checked) return fail("Read the consent sentence to them and tick the box.", "n-consent");
     var f = ui.fix && ui.fix.state === "ok" ? ui.fix : {};
     var id = uid(type === "market" ? "M" : "F");
-    var keepDraft = { source: id, crop: ui.draft.crop, photo: ui.draft.photo };
-    queue("source", { id: id, name: name, phone: val("n-phone"), type: type, gender: type === "farm" ? val("n-gender") : "", county: county, ward: ward, lat: f.lat || "", lng: f.lng || "", consent: "yes", consentText: CONSENT_TEXT }).then(function () {
+    var keepDraft = { source: id, crop: ui.draft.crop, photo: ui.draft.photo, f: { "c-source": id, "c-kg": (ui.draft.f || {})["c-kg"] || "" } };
+    return queue("source", { id: id, name: name, phone: val("n-phone"), type: type, gender: type === "farm" ? val("n-gender") : "", county: county, ward: ward, lat: f.lat || "", lng: f.lng || "", consent: "yes", consentText: CONSENT_TEXT }).then(function () {
       ui.draft = keepDraft; ui.done = { title: name + " added", detail: "Now record what you collected." }; go("collect"); saveDraft();
     });
   },
   savelot: function (_, el) {
     keepCollect(); var d = ui.draft, k = num(val("c-kg"));
-    if (!d.source) { ui.err = "Choose the farm or market."; return render(); }
-    if (!d.crop) { ui.err = "Tap the item you collected."; return render(); }
-    if (!(k > 0)) { ui.err = "Enter the kilos."; return render(); }
-    if (k > 20000) { ui.err = "That is more than 20,000 kg. Check the kilos."; return render(); }
-    el.disabled = true; el.textContent = "Saving…";
-    waitFix().then(function (f) {
+    if (!d.source) return fail("Choose the farm or market.", "c-source");
+    if (!d.crop) return fail("Tap the item you collected.", "c-crop");
+    if (!(k > 0)) return fail("Enter the kilos.", "c-kg");
+    if (k > 20000) return fail("That is more than 20,000 kg. Check the kilos.", "c-kg");
+    return waitFix().then(function (f) {
       f = f || {};
       var id = uid("L"), photo = photoKind(d.photo) === "data" ? d.photo : "";
       return queue("lot", { id: id, sourceId: d.source, crop: d.crop, kg: k, date: today(), time: stamp(), lat: f.lat || "", lng: f.lng || "", acc: f.acc || "", photo: photo }).then(function () {
@@ -944,42 +1051,41 @@ var A = {
   },
   load: function (id) { ui.draft = { asg: id }; ui.done = null; go("load"); saveDraft(); },
   saveload: function (_, el) {
-    var a = by(S.data.assignments, ui.draft.asg), lines = [], bad = "";
-    document.querySelectorAll("input[data-lot]").forEach(function (inp) { var v = num(inp.value), lot = by(S.data.lots, inp.getAttribute("data-lot")); if (v > lotLeft(lot) + 0.001) bad = src(lot.sourceId).name + " has only " + lotLeft(lot) + " kg left."; if (v > 0) lines.push({ lotId: lot.id, kg: v }); });
-    if (bad) { ui.err = bad; return render(); }
-    if (!lines.length) { ui.err = "Enter kilos for at least one lot."; return render(); }
-    el.disabled = true;
+    var a = by(S.data.assignments, ui.draft.asg), lines = [], bad = "", at = "";
+    document.querySelectorAll("input[data-lot]").forEach(function (inp) { var v = num(inp.value), lot = by(S.data.lots, inp.getAttribute("data-lot")); if (v > lotLeft(lot) + 0.001 && !bad) at = inp.id, bad = src(lot.sourceId).name + " has only " + lotLeft(lot) + " kg left."; if (v > 0) lines.push({ lotId: lot.id, kg: v }); });
+    if (bad) return fail(bad, at);
+    if (!lines.length) return fail("Enter the kilos for at least one farm or market.", (document.querySelector("input[data-lot]") || {}).id);
     var f = ui.fix && ui.fix.state === "ok" ? ui.fix : {};
     var id = uid("DN"), total = lines.reduce(function (t, l) { return t + l.kg; }, 0);
-    queue("load", { id: id, assignmentId: a.id, kitchenId: a.kitchenId, date: a.date, lines: lines, loadTime: stamp(), loadLat: f.lat || "", loadLng: f.lng || "", loadPhoto: photoKind(ui.draft.photo) === "data" ? ui.draft.photo : "" }).then(function () {
+    return queue("load", { id: id, assignmentId: a.id, kitchenId: a.kitchenId, date: a.date, lines: lines, loadTime: stamp(), loadLat: f.lat || "", loadLng: f.lng || "", loadPhoto: photoKind(ui.draft.photo) === "data" ? ui.draft.photo : "" }).then(function () {
       ui.done = { title: "Loaded " + kg(total) + " for " + kit(a.kitchenId).name, detail: "Tap Deliver at kitchen when you arrive." }; ui.draft = {}; go("home");
     });
   },
   deliver: function (id) { ui.draft = { dn: id }; ui.done = null; go("deliver"); saveDraft(); startFix(); },
   savedeliver: function () {
-    var d = by(S.data.deliveries, ui.draft.dn), acc = {}, rej = {}, bad = "", recv = val("d-recv"), lines = [];
+    var d = by(S.data.deliveries, ui.draft.dn), acc = {}, rej = {}, bad = "", at = "", recv = val("d-recv"), lines = [];
     CROPS.forEach(function (c) {
       var L = loadedKg(d, c.id); if (!L) return; var raw = val("dv-" + c.id), a = num(raw);
-      if (raw === "") bad = bad || "Enter the kilos accepted for " + c.name + ".";
-      if (a > L + 0.001) bad = "Accepted " + c.name + " cannot be more than the " + L + " kg loaded.";
+      if (raw === "" && !bad) at = "dv-" + c.id, bad = "Enter the kilos accepted for " + c.name + ".";
+      if (a > L + 0.001 && !bad) at = "dv-" + c.id, bad = "Accepted " + c.name + " cannot be more than the " + L + " kg loaded.";
       acc[c.id] = a;
-      if (a < L - 0.001) { var r = val("dr-" + c.id); if (!r) bad = bad || "Choose why " + c.name + " was rejected."; rej[c.id] = { kg: Math.round((L - a) * 10) / 10, reason: r }; }
+      if (a < L - 0.001) { var r = val("dr-" + c.id); if (!r && !bad) at = "dr-" + c.id, bad = "Choose why " + c.name + " was rejected."; rej[c.id] = { kg: Math.round((L - a) * 10) / 10, reason: r }; }
       lines.push('<div class="item"><div class="grow">' + cropDot(c) + "<b>" + esc(c.name) + '</b><div class="small">' + L + " kg loaded" + (a < L - 0.001 ? " · " + (Math.round((L - a) * 10) / 10) + " kg rejected (" + esc(rej[c.id].reason || "?") + ")" : "") + '</div></div><div class="kgv">' + a + " kg</div></div>");
     });
-    if (!recv) bad = bad || "Enter the name of the kitchen staff who received.";
-    if (/[<>]/.test(recv)) bad = bad || "The name cannot contain < or >.";
-    if (bad) { ui.err = bad; return render(); }
+    if (!recv && !bad) at = "d-recv", bad = "Enter the name of the kitchen staff who received.";
+    if (/[<>]/.test(recv) && !bad) at = "d-recv", bad = "The name cannot contain < or >.";
+    if (bad) return fail(bad, at);
     ui.err = ""; captureFields(); saveDraft();
     ui.pendingDeliver = { d: d, acc: acc, rej: rej, recv: recv };
     openSheet({ title: "Confirm delivery to " + kit(d.kitchenId).name, html: '<div class="group">' + lines.join("") + '</div><p class="small">Received by ' + esc(recv) + ". " + (photoKind(ui.draft.photo) === "data" ? "With photo." : "No photo.") + " Once confirmed, this cannot be changed.</p>", ok: "Confirm delivery", run: "dodeliver", cancel: "Edit" });
   },
   dodeliver: function () {
-    var p = ui.pendingDeliver; if (!p) return; ui.sheet = null;
+    var p = ui.pendingDeliver; if (!p) return;
     var d = p.d; S.prefs.receivers[d.kitchenId] = p.recv; kvSet("prefs", S.prefs).catch(function () {});
-    waitFix().then(function (f) {
+    return waitFix().then(function (f) {
       f = f || {};
       return queue("deliver", { id: d.id, assignmentId: d.assignmentId, receiver: p.recv, recvTime: stamp(), recvLat: f.lat || "", recvLng: f.lng || "", accepted: p.acc, rejected: p.rej, recvPhoto: photoKind(ui.draft.photo) === "data" ? ui.draft.photo : "" });
-    }).then(function () { ui.done = { title: "Delivery confirmed", detail: "Share the note with the kitchen if they want a copy." }; ui.draft = {}; ui.noteId = d.id; ui.noteBack = "home"; go("note"); });
+    }).then(function () { ui.sheet = null; ui.pendingDeliver = null; ui.done = { title: "Delivery confirmed", detail: "Share the note with the kitchen if they want a copy." }; ui.draft = {}; ui.noteId = d.id; ui.noteBack = "home"; go("note"); });
   },
   opennote: function (id) { if (!id) return; ui.noteId = id; ui.noteBack = role() === "admin" ? "notebackadmin" : "home"; ui.done = null; go("note"); },
   notebackadmin: function () { ui.screen = "home"; fresh(); },
@@ -991,12 +1097,12 @@ var A = {
   },
   saveasg: function () {
     var q = {}, t = 0; CROPS.forEach(function (c) { var v = num(val("a-q-" + c.id)); if (v > 0) { q[c.id] = v; t += v; } });
-    if (!val("a-d")) { ui.err = "Choose the delivery date."; return render(); }
-    if (!val("a-s")) { ui.err = "Add staff or brokers in the Staff tab of the sheet first."; return render(); }
-    if (!t) { ui.err = "Enter kilos for at least one item."; return render(); }
+    if (!val("a-d")) return fail("Choose the delivery date.", "a-d");
+    if (!val("a-s")) return fail("Add staff or brokers in the Staff tab of the sheet first.", "a-s");
+    if (!t) return fail("Enter kilos for at least one item.", "a-q-" + CROPS[0].id);
     var rec = { id: uid("A"), kitchenId: val("a-k"), date: val("a-d"), assignee: val("a-s") };
     CROPS.forEach(function (c) { rec[c.id] = q[c.id] || ""; });
-    queue("assign", rec).then(function () { ui.err = ""; ui.done = { title: kit(rec.kitchenId).name + " assigned to " + stf(rec.assignee).name, detail: nice(rec.date) + " · " + kg(t) }; fresh(); });
+    return queue("assign", rec).then(function () { ui.err = ""; ui.done = { title: kit(rec.kitchenId).name + " assigned to " + stf(rec.assignee).name, detail: nice(rec.date) + " · " + kg(t) }; fresh(); });
   },
   openre: function (id) { ui.openRe = id; ui.reErrA = ""; render(); },
   cancelre: function () { ui.openRe = null; render(); },
@@ -1010,40 +1116,48 @@ var A = {
   },
   doreassign: function () {
     var p = ui.pendingRe; ui.sheet = null; if (!p) return; var a = by(S.data.assignments, p.id), from = stf(a.assignee).name;
-    queue("reassign", { id: p.id, to: p.to, reason: p.why, t: stamp() }).then(function () { ui.openRe = null; ui.done = { title: "Moved from " + from + " to " + stf(p.to).name, detail: p.why }; fresh(); });
+    return queue("reassign", { id: p.id, to: p.to, reason: p.why, t: stamp() }).then(function () { ui.openRe = null; ui.done = { title: "Moved from " + from + " to " + stf(p.to).name, detail: p.why }; fresh(); });
   },
   saverecall: function () {
     var why = val("r-why"), ref = val("r-ref");
-    if (!why) { ui.err = "Enter the reason for the recall."; return render(); }
-    if (/[<>]/.test(why)) { ui.err = "The reason cannot contain < or >."; return render(); }
-    if (!ref) { ui.err = "Choose what is being recalled."; return render(); }
-    queue("recall", { id: uid("RC"), scope: ui.rdraft.scope, ref: ref, reason: why, openedAt: stamp() }).then(function () { ui.err = ""; toast("Recall opened. These lots can no longer be loaded."); fresh(); });
+    if (!why) return fail("Enter the reason for the recall.", "r-why");
+    if (/[<>]/.test(why)) return fail("The reason cannot contain < or >.", "r-why");
+    if (!ref) return fail("Choose what is being recalled.", "r-ref");
+    return queue("recall", { id: uid("RC"), scope: ui.rdraft.scope, ref: ref, reason: why, openedAt: stamp() }).then(function () { ui.err = ""; toast("Recall opened. This produce can no longer be loaded."); fresh(); });
   },
   ract: function (id, el) {
     var what = el.getAttribute("data-what"), n = val("rn-" + id);
     if (/[<>]/.test(n)) { toast("The note cannot contain < or >."); return; }
-    queue("recallAction", { recallId: id, t: stamp(), what: what + (n ? ": " + n : "") }).then(function () { toast(what); fresh(); });
+    return queue("recallAction", { recallId: id, t: stamp(), what: what + (n ? ": " + n : "") }).then(function () { toast(what); fresh(); });
   },
-  askclose: function (id) { ui.pendingClose = { id: id, note: val("rn-" + id) }; openSheet({ title: "Close this recall?", html: "<p>Closing means the problem is resolved. The farm or lot can be loaded again.</p>", ok: "Close recall", danger: true, run: "doclose" }); },
+  askclose: function (id) { ui.pendingClose = { id: id, note: val("rn-" + id) }; openSheet({ title: "Close this recall?", html: "<p>Closing means the problem is resolved. The farm or collection can be loaded again.</p>", ok: "Close recall", danger: true, run: "doclose" }); },
   doclose: function () {
     var p = ui.pendingClose; ui.sheet = null; if (!p) return;
     var chain = p.note ? queue("recallAction", { recallId: p.id, t: stamp(), what: "Note: " + p.note }) : Promise.resolve();
-    chain.then(function () { return queue("recallAction", { recallId: p.id, t: stamp(), what: "Closed" }); }).then(function () { toast("Recall closed"); fresh(); });
+    return chain.then(function () { return queue("recallAction", { recallId: p.id, t: stamp(), what: "Closed" }); }).then(function () { toast("Recall closed"); fresh(); });
   },
-  closesheet: function () { ui.sheet = null; render(); },
-  sheetok: function () { var s = ui.sheet; if (s && A[s.run]) A[s.run](); },
+  closesheet: function () { ui.sheet = null; render(); var b = ui.back && ui.back[0] && document.querySelector('[data-act="' + ui.back[0] + '"]' + (ui.back[1] ? '[data-id="' + ui.back[1] + '"]' : "")); if (b) b.focus({ preventScroll: true }); },
+  sheetok: function () { var s = ui.sheet; if (s && A[s.run]) return A[s.run](); },
   savef4e: function () { ui.f4eAssign.unshift({ supplier: val("f-s"), kitchenId: val("f-k"), date: val("f-d"), note: val("f-n") || "Fresh produce" }); toast("Preview only. Nothing was saved."); render(); }
 };
 
 document.addEventListener("click", function (e) {
   var el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
-  var f = A[el.getAttribute("data-act")]; if (f) { e.preventDefault(); f(el.getAttribute("data-id"), el); }
+  var f = A[el.getAttribute("data-act")]; if (!f) return; e.preventDefault(); if (acting || el.getAttribute("aria-busy")) return;
+  var html = el.innerHTML, p = f(el.getAttribute("data-id"), el); if (!p || !p.then) return;
+  // Saving holds the screen; waiting for the network must never stop someone working.
+  var act = el.getAttribute("data-act"); acting = act !== "syncnow" && act !== "relogin";
+  if (el.isConnected && el.classList.contains("btn")) { el.setAttribute("aria-busy", "true"); el.textContent = el.getAttribute("data-act") === "syncnow" ? "Sending…" : el.getAttribute("data-act") === "relogin" ? "Logging in…" : "Saving…"; }
+  function end() { acting = false; if (el.isConnected && el.getAttribute("aria-busy")) { el.removeAttribute("aria-busy"); el.innerHTML = html; } }
+  p.then(end, function (err) { end(); ui.sheet = null; ui.err = (err && err.message) || "Not saved. Try again."; ui.errAt = ""; render(); toast(ui.err); });
 });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Enter" && !S.session && (e.target.id === "l-pin" || e.target.id === "l-name")) A.login();
-  if (e.key === "Escape" && ui.sheet) A.closesheet();
+  if (e.key === "Enter" && !S.session && (e.target.id === "l-pin" || e.target.id === "l-name") && !ui.busy) A.login();
+  if (e.key === "Enter" && e.target.id === "r-pin") { var rb = document.querySelector("[data-act=relogin]"); if (rb) rb.click(); }
+  if (e.key === "Tab" && ui.sheet) { var bs = document.querySelectorAll(".sheet button"), a0 = bs[0], a1 = bs[bs.length - 1]; if (e.shiftKey ? document.activeElement === a0 : document.activeElement === a1) { e.preventDefault(); (e.shiftKey ? a1 : a0).focus(); } }
+  if (e.key === "Escape" && ui.sheet && !acting) A.closesheet();
 });
-document.addEventListener("input", function (e) { if (isForm() && e.target.closest && e.target.closest("#app")) { if (ui.err) { ui.err = ""; var er = document.querySelector("main .err"); if (er) er.remove(); } saveDraftSoon(); } });
+document.addEventListener("input", function (e) { if (!(e.target.closest && e.target.closest("#app"))) return; if (ui.err) clearErr(); if (isForm()) saveDraftSoon(); });
 document.addEventListener("change", function (e) {
   var el = e.target, c = el.getAttribute && el.getAttribute("data-change");
   if (c === "tk") { ui.trace.k = el.value; ui.trace.d = ""; render(); }
@@ -1078,12 +1192,15 @@ function boot() {
     S.prefs = r[4] || { receivers: {} }; if (!S.prefs.receivers) S.prefs.receivers = {};
     if (S.session && String(S.session.token || "").split(".").length !== 3) S.needLogin = true;
     rebuild();
+    var from = location.hash, deep = history.state && history.state.d != null;
+    if (!deep) history.replaceState({ d: 0 }, "", role() === "f4e" ? "#/f4e/overview" : S.session ? "#/home" : "#/");
     return kvGet("draft").then(function (dr) {
       if (S.session && dr && dr.who === S.session.me.id && Date.now() - dr.t < 3 * 3600000 && FORM_SCREENS.indexOf(dr.screen) >= 0) {
         ui.screen = dr.screen; ui.draft = dr.draft || {};
         if (dr.screen !== "load") startFix();
         render(); toast(ui.draft.photo ? "Your unsaved record and photo are back" : "Your unsaved record is back");
-      } else render();
+        syncUrl();
+      } else { if (S.session) openRoute(from); render(); syncUrl(); }
       if (S.session) sync();
     });
   }).catch(function (e) {
